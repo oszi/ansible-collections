@@ -119,7 +119,8 @@ def has_shebang(path: Path | str, interpreters: Iterable[str]) -> bool | NoRetur
         raise TypeError("testlib.has_shebang: interpreters is not an iterable, or is a string or bytes")
 
     names = b"|".join(re.escape(name.encode()) for name in interpreters)
-    pattern = rb"#!\s*\S*/(?:env\s+(?:-\S*\s+)*)?(?:" + names + rb")(?:\s.*)?"
+    # Interpreter names also match with a minor version suffix, e.g. python3.12.
+    pattern = rb"#!\s*\S*/(?:env\s+(?:-\S*\s+)*)?(?:" + names + rb")(?:\.\d+)?(?:\s.*)?"
     try:
         with open(path, "rb") as f:
             first_line = f.readline(256).rstrip()
