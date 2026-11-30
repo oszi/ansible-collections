@@ -4,12 +4,12 @@ import os
 import sys
 
 from argparse import ArgumentParser
-from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from testlib import (
     PYTHON_INTERPRETERS,
     PYTHON_PATHSPECS,
+    TESTS_PATH,
     RC,
     OutputMode,
     chdir_project,
@@ -31,9 +31,7 @@ PYLINT_CMD = [
     "--",
 ]
 
-# Unit tests of testlib and the test scripts.
 UNITTEST_CMD = [sys.executable, "-m", "unittest", "discover", "-s", "unit", "-t", "."]
-UNITTEST_DIR = Path(__file__).resolve().parent
 
 args_parser = ArgumentParser(
     usage="python.py [--help] [--black] [--pylint] [--units] [PATHS...]",
@@ -63,7 +61,7 @@ def main() -> None:
 
     if (run_all and not app_args.paths) or app_args.units:
         units_env = env | {"TESTLIB_COLORS_ENABLED": "False", "TESTLIB_DEBUG": "False", "PYTHONDONTWRITEBYTECODE": "1"}
-        rc_units = run_tests(UNITTEST_CMD, None, "unit tests", cwd=UNITTEST_DIR, env=units_env)
+        rc_units = run_tests(UNITTEST_CMD, None, "unit tests", cwd=TESTS_PATH, env=units_env)
 
     # Run black live if asked explicitly, otherwise run it in a thread pool one by one which works
     # in restrictive sandboxes that disallow python process pools; see run_tests_parallel.

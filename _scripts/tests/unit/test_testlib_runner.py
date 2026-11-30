@@ -72,19 +72,27 @@ class TestRunTests(unittest.TestCase):
 
     def test_subject(self):
         with captured() as (_, stderr):
-            run_tests(["true"], None, "custom", output=OutputMode.BUFFERED_WITH_STATUS)
-            run_tests(["true"], [], "custom")
-            run_tests(["false"], None, output=OutputMode.BUFFERED_WITH_STATUS)
+            self.assertEqual(run_tests(["true"], None, "custom", output=OutputMode.BUFFERED_WITH_STATUS), RC.OK)
+            self.assertEqual(run_tests(["true"], [], "custom"), RC.OK)
+            self.assertEqual(run_tests(["false"], None, output=OutputMode.BUFFERED_WITH_STATUS), RC.ERROR)
         for message in ("custom passed", "custom: nothing to test!", "false failed"):
             self.assertIn(message, stderr.getvalue())
 
     def test_parallel_subject(self):
         targets = ["exit 3", {"args": ["exit 0"], "subject": "named"}]
         with captured() as (_, stderr):
-            run_tests_parallel(["sh", "-c"], targets, "custom", max_workers=1)
-            run_tests_parallel(["sh", "-c"], ["exit 4"], max_workers=1)
+            self.assertEqual(run_tests_parallel(["sh", "-c"], targets, "custom", max_workers=1), 3)
+            self.assertEqual(run_tests_parallel(["sh", "-c"], ["exit 4"], max_workers=1), 4)
         for message in ("custom: exit 3 failed", "named passed", "custom failed", "sh: exit 4 failed", "sh failed"):
             self.assertIn(message, stderr.getvalue())
+
+    def test_sys_exit(self):
+        with captured(), self.assertRaises(SystemExit) as ctx:
+            run_tests(["sh", "-c", "exit 5"], None, sys_exit=True)
+        self.assertEqual(ctx.exception.code, 5)
+        with captured(), self.assertRaises(SystemExit) as ctx:
+            run_tests_parallel(["sh", "-c"], ["exit 0", "exit 5"], sys_exit=True)
+        self.assertEqual(ctx.exception.code, 5)
 
     def test_parallel_signal_wins(self):
         targets = ["exit 1", "kill -TERM $$", "exit 2"]

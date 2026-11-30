@@ -3,25 +3,19 @@ import os
 import unittest
 
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
-from testlib import ProjectPath, chdir_project, git_previous_release_with_changes, has_shebang, match_paths
+from testlib import (
+    PYTHON_INTERPRETERS,
+    PYTHON_PATHSPECS,
+    ProjectPath,
+    chdir_project,
+    git_ls_files_with_interpreters,
+    git_previous_release_with_changes,
+    has_shebang,
+    match_paths,
+)
 
-from . import git
-
-
-class TempDirTestCase(unittest.TestCase):
-    def setUp(self):
-        tempdir = TemporaryDirectory()  # pylint: disable=consider-using-with
-        self.addCleanup(tempdir.cleanup)
-        self.addCleanup(os.chdir, os.getcwd())
-        self.tmp = Path(tempdir.name).resolve()
-
-    def write(self, path: str, content: str = "") -> Path:
-        path = self.tmp / path
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(content, encoding="utf-8")
-        return path
+from .fixtures import TempDirTestCase, git
 
 
 class TestProjectPath(unittest.TestCase):
@@ -94,6 +88,33 @@ class TestHasShebang(TempDirTestCase):
         for index, (line, expected) in enumerate(cases.items()):
             path = self.write(f"script{index}", f"{line}\nprint()\n")
             self.assertEqual(has_shebang(path, ("python", "python3")), expected, line)
+
+
+class TestGitLsFilesWithInterpreters(TempDirTestCase):
+    def test_python(self):
+        git(self.tmp, "init", "-q")
+        os.chdir(self.tmp)
+        python, bash = "#!/usr/bin/env python3\n", "#!/bin/bash\n"
+        for path, content in {
+            "a.py": "",
+            "sub/b.py": "",
+            "_scripts/tool": python,
+            "_scripts/both.py": python,  # Listed once.
+            "_scripts/run": bash,
+            "x/bin/tool": "#!/usr/bin/python3.12\n",
+            "x/bin/run": bash,
+            "x/bin/tool.j2": python,  # Template.
+            "gone.py": "",  # Deleted after tracking.
+            "ignored.py": "",
+            ".gitignore": "ignored.py\n",
+        }.items():
+            self.write(path, content)
+        git(self.tmp, "add", "gone.py")
+        (self.tmp / "gone.py").unlink()
+
+        paths = git_ls_files_with_interpreters(PYTHON_PATHSPECS, PYTHON_INTERPRETERS)
+        expected = ["_scripts/both.py", "_scripts/tool", "a.py", "sub/b.py", "x/bin/tool"]
+        self.assertEqual(paths, [ProjectPath(path) for path in expected])
 
 
 class TestGitRelease(TempDirTestCase):

@@ -11,8 +11,7 @@ from typing import Dict, List, Set, Optional
 
 import yaml
 
-from tests import TESTS_DIR
-from tests.testlib import ProjectRoleMeta
+from tests.testlib import TESTS_PATH, ProjectRoleMeta
 
 args_parser = ArgumentParser(
     usage="galaxy-tags.py [--help] [--json] [--tags=TAG1,TAG2]",
@@ -37,7 +36,7 @@ def main() -> None:
     app_args = args_parser.parse_args()
     tags_filter = [t.strip() for t in app_args.tags.split(",")] if app_args.tags else None
 
-    os.chdir(TESTS_DIR.parent.parent)
+    os.chdir(TESTS_PATH.parent.parent)
     result = get_galaxy_tags(tags_filter)
 
     if app_args.json:

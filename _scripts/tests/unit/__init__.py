@@ -1,12 +1,5 @@
-# pylint: disable=line-too-long,missing-function-docstring,missing-module-docstring
-import importlib.util
+# pylint: disable=line-too-long,missing-module-docstring
 import os
-import subprocess as sp
-
-from pathlib import Path
-from types import ModuleType
-
-TESTS_DIR = Path(__file__).resolve().parent.parent
 
 # Throwaway repositories must never resolve to the caller's repository, e.g. when run from a git hook.
 for key in [key for key in os.environ if key.startswith("GIT_")]:
@@ -27,16 +20,3 @@ os.environ.update(
         "GIT_COMMITTER_EMAIL": "test@example.invalid",
     }
 )
-
-
-def load_script(name: str) -> ModuleType:
-    """A test script, e.g. ansible-vault.py, imported as a module without running its main."""
-    spec = importlib.util.spec_from_file_location(name.replace("-", "_").removesuffix(".py"), TESTS_DIR / name)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-def git(cwd: Path | str, *args: str) -> str:
-    """Run git in a throwaway repository, isolated from the user's and system git configuration."""
-    return sp.check_output(["git", *args], cwd=cwd, text=True)
