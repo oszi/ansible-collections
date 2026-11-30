@@ -7,16 +7,12 @@ import sys
 
 from argparse import ArgumentParser
 from collections import defaultdict
-from pathlib import Path
 from typing import Dict, List, Set, Optional
 
 import yaml
 
-_SCRIPTS_PATH = Path(__file__).resolve().parent
-
-sys.path.insert(0, str(_SCRIPTS_PATH / "tests"))
-
-from testlib import ProjectRoleMeta  # pylint: disable=wrong-import-position
+from tests import TESTS_DIR
+from tests.testlib import ProjectRoleMeta
 
 args_parser = ArgumentParser(
     usage="galaxy-tags.py [--help] [--json] [--tags=TAG1,TAG2]",
@@ -41,7 +37,7 @@ def main() -> None:
     app_args = args_parser.parse_args()
     tags_filter = [t.strip() for t in app_args.tags.split(",")] if app_args.tags else None
 
-    os.chdir(_SCRIPTS_PATH.parent)
+    os.chdir(TESTS_DIR.parent.parent)
     result = get_galaxy_tags(tags_filter)
 
     if app_args.json:

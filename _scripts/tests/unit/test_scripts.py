@@ -11,7 +11,7 @@ from . import TESTS_DIR, git, load_script
 
 # Stub tests print their name and arguments, and fail if named in STUB_FAIL.
 STUB_TEST = '#!/bin/sh\nname=$(basename "$0" .py)\necho "$name $*"\n[ "$name" != "${STUB_FAIL-}" ]\n'
-STUB_TESTS = ("ansible-lint", "molecule", "python")  # --all supported, opt-in, plain.
+STUB_TESTS = ("ansible-lint", "molecule", "python", "__init__")  # --all supported, opt-in, plain, not a test.
 
 
 class TestAnsibleVault(unittest.TestCase):
@@ -98,6 +98,7 @@ class TestRunTestsSh(unittest.TestCase):
     def test_usage_errors(self):
         for args, rc in (
             (["unknown"], 127),
+            (["__init__"], 127),
             (["[", "python", "]"], 1),
             (["python", "]"], 1),
             (["python", "["], 1),

@@ -49,7 +49,7 @@ if ! [[ -d "$tests_dir" ]]; then
 fi
 
 all_tests=()
-for test in "$tests_dir"/*.py; do
+for test in "$tests_dir"/[a-zA-Z]*.py; do
     all_tests+=("$(basename -s .py "$test")")
 done
 

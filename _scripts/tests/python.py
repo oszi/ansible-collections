@@ -19,11 +19,17 @@ from testlib import (
     run_tests_parallel,
 )
 
-PYLINT_PY_VERSION = "3.12"
 BLACK_PY_VERSION = "py312"
+PYLINT_PY_VERSION = "3.12"
 
-PYLINT_CMD = ["pylint", "--disable=duplicate-code,import-error", f"--py-version={PYLINT_PY_VERSION}", "--"]
 BLACK_CMD = ["black", "--check", "-l", "120", f"--target-version={BLACK_PY_VERSION}", "--"]
+PYLINT_CMD = [
+    "pylint",
+    "--disable=duplicate-code,import-error",
+    "--source-roots=_scripts/tests",
+    f"--py-version={PYLINT_PY_VERSION}",
+    "--",
+]
 
 # Unit tests of testlib and the test scripts.
 UNITTEST_CMD = [sys.executable, "-m", "unittest", "discover", "-s", "unit", "-t", "."]
