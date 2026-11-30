@@ -142,6 +142,9 @@ else
     parse_test_args "$@"
 fi
 
+# Support read-only environments.
+export PYTHONDONTWRITEBYTECODE=1
+
 rc=0
 failed=()
 for i in "${!names[@]}"; do

@@ -21,9 +21,10 @@ _scripts/run-tests.sh molecule # '[' [--all] [--ignore-framework] [--list] [--wo
   # [oszi.general.shell|oszi.utils ...] [-- MOLECULE_ARGS ...] ']'
 ```
 
-Reformat python with black - check-only by default:
+The python test runs black in check mode, pylint, and [unit tests](unit) by default.  
+Reformat with black, or select the python tests explicitly:
 ```bash
-_scripts/run-tests.sh python [ --black ]
+_scripts/run-tests.sh python # '[' [--black] [--pylint] [--units] [PATHS...] ']'
 ```
 
 Without arguments, only the paths changed since the previous release are linted; whole roles if touched.  

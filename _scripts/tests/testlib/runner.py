@@ -208,13 +208,20 @@ def run_test_cmd(  # pylint: disable=too-many-arguments
 
 
 def run_tests(
-    cmd: List[str], targets: Optional[List[str | Path]] = None, *, sys_exit: bool = False, **kwargs
+    cmd: List[str],
+    targets: Optional[List[str | Path]] = None,
+    subject: Optional[str] = None,
+    *,
+    sys_exit: bool = False,
+    **kwargs,
 ) -> int | NoReturn:
+    if subject is None:
+        subject = cmd[0]
     if targets is not None and not targets:
-        return nothing_to_test(cmd[0], sys_exit)
+        return nothing_to_test(subject, sys_exit)
 
     require_commands(cmd[0])
-    rc = run_test_cmd(cmd, targets or [], cmd[0], **kwargs)
+    rc = run_test_cmd(cmd, targets or [], subject, **kwargs)
     return RC.status(rc, sys_exit)
 
 
@@ -223,13 +230,16 @@ def run_tests(
 def run_tests_parallel(
     cmd: List[str],
     targets: List[str | Path | Dict[str, Any]],
+    subject: Optional[str] = None,
     *,
     max_workers: Optional[int] = None,
     sys_exit: bool = False,
     **kwargs,
 ) -> int | NoReturn:
+    if subject is None:
+        subject = cmd[0]
     if not targets:
-        return nothing_to_test(cmd[0], sys_exit)
+        return nothing_to_test(subject, sys_exit)
 
     require_commands(cmd[0])
     if "output" not in kwargs:
@@ -240,11 +250,11 @@ def run_tests_parallel(
             job_kwargs = kwargs.copy()
             job_kwargs.update(target)
             job_args = job_kwargs.pop("args", [])
-            job_subject = job_kwargs.pop("subject", None) or f"{cmd[0]}: {' '.join(job_args) or '-'}"
+            job_subject = job_kwargs.pop("subject", None) or f"{subject}: {' '.join(job_args) or '-'}"
         else:
             job_kwargs = kwargs
             job_args = [target]
-            job_subject = f"{cmd[0]}: {target}"
+            job_subject = f"{subject}: {target}"
 
         return run_test_cmd(cmd + job_args, [], job_subject, **job_kwargs)
 
@@ -260,12 +270,12 @@ def run_tests_parallel(
                 rc = RC.select(rc, result)
     except (sp.SubprocessError, OSError, KeyboardInterrupt) as err:
         duration = time.monotonic() - start
-        return error_code_exc(cmd[0], err, duration, sys_exit)
+        return error_code_exc(subject, err, duration, sys_exit)
 
     duration = time.monotonic() - start
     if rc == RC.OK:
-        return success(cmd[0], duration, sys_exit)
-    return failure(cmd[0], rc, duration, sys_exit)
+        return success(subject, duration, sys_exit)
+    return failure(subject, rc, duration, sys_exit)
 
 
 _PARAMS = ParamSpec("_PARAMS")
