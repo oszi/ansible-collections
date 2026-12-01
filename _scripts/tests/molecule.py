@@ -282,7 +282,7 @@ def run_build_playbook() -> int:
 
 def run_molecule_with_all(molecule_args: List[str], forwarded_args: List[str]) -> int:
     targets = [{"args": ["--all", *forwarded_args], "cwd": collection} for collection in ProjectPath.all_collections()]
-    return run_tests_parallel(MOLECULE_CMD + molecule_args, targets, max_workers=1, output=OutputMode.LIVE_WITH_STATUS)
+    return run_tests_parallel(MOLECULE_CMD + molecule_args, targets, max_workers=1, output=OutputMode.LIVE_PRINT_STATUS)
 
 
 def run_molecule_with_scenarios(
@@ -302,9 +302,9 @@ def run_molecule_with_scenarios(
         env.setdefault("ANSIBLE_FORCE_COLOR", "1")
 
     output = (
-        OutputMode.ON_FAILURE_WITH_STATUS
+        OutputMode.ON_FAILURE_PRINT_STATUS
         if get_subcommand_arg(molecule_args) == "test"
-        else OutputMode.BUFFERED_WITH_STATUS if workers != 1 and len(targets) > 1 else OutputMode.LIVE_WITH_STATUS
+        else OutputMode.BUFFERED_PRINT_STATUS if workers != 1 and len(targets) > 1 else OutputMode.LIVE_PRINT_STATUS
     )
 
     # With 1 worker, scenarios are executed one by one, continuing after failures;

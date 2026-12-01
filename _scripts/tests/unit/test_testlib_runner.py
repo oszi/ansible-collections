@@ -43,6 +43,29 @@ class TestRunTestCmd(unittest.TestCase):
             run_test_cmd(["sh", "-c", "echo out; echo err >&2; exit 1"], [], "t", output=OutputMode.ON_FAILURE_QUIET)
         self.assertEqual(stdout.getvalue(), b"out\nerr\n")
 
+    def test_print_command(self):
+        # The command is printed, but neither a success nor a failure footer: the command reports its own status.
+        for output in (OutputMode.LIVE_PRINT_COMMAND, OutputMode.BUFFERED_PRINT_COMMAND):
+            with self.subTest(output=output), captured() as (stdout, stderr):
+                self.assertEqual(run_test_cmd(["sh", "-c", "echo ok"], [], "t", output=output), RC.OK)
+                self.assertEqual(run_test_cmd(["sh", "-c", "echo out; exit 3"], [], "t", output=output), 3)
+            self.assertEqual(stderr.getvalue().count("Running: sh -c"), 2)
+            self.assertNotIn("t passed", stderr.getvalue())
+            self.assertNotIn("t failed", stderr.getvalue())
+            if output.is_buffered:
+                self.assertEqual(stdout.getvalue(), b"ok\nout\n")
+
+        # Errors of the command itself are still reported.
+        with captured() as (_, stderr):
+            self.assertEqual(
+                run_test_cmd(["/nonexistent"], [], "t", output=OutputMode.BUFFERED_PRINT_COMMAND), RC.ERROR
+            )
+            self.assertEqual(
+                run_test_cmd(["sleep", "5"], [], "t", timeout=0.1, output=OutputMode.LIVE_PRINT_COMMAND), RC.TIMEOUT
+            )
+        self.assertIn("t failed", stderr.getvalue())
+        self.assertIn("t has timed out", stderr.getvalue())
+
     def test_type_errors(self):
         with self.assertRaises(TypeError):
             run_test_cmd("true", [], "t")
@@ -65,9 +88,9 @@ class TestRunTests(unittest.TestCase):
 
     def test_subject(self):
         with captured() as (_, stderr):
-            self.assertEqual(run_tests(["true"], None, "custom", output=OutputMode.BUFFERED_WITH_STATUS), RC.OK)
+            self.assertEqual(run_tests(["true"], None, "custom", output=OutputMode.BUFFERED_PRINT_STATUS), RC.OK)
             self.assertEqual(run_tests(["true"], [], "custom"), RC.OK)
-            self.assertEqual(run_tests(["false"], None, output=OutputMode.BUFFERED_WITH_STATUS), RC.ERROR)
+            self.assertEqual(run_tests(["false"], None, output=OutputMode.BUFFERED_PRINT_STATUS), RC.ERROR)
         for message in ("custom passed", "custom: nothing to test!", "false failed"):
             self.assertIn(message, stderr.getvalue())
 

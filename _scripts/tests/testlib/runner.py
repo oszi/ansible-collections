@@ -166,7 +166,7 @@ def run_test_cmd(  # pylint: disable=too-many-arguments
     subject: str,
     *,
     timeout: Optional[float] = None,
-    output: OutputMode = OutputMode.LIVE_WITH_STATUS,
+    output: OutputMode = OutputMode.LIVE_PRINT_STATUS,
     **kwargs,
 ) -> int | NoReturn:
     if not isinstance(cmd, list):
@@ -174,7 +174,7 @@ def run_test_cmd(  # pylint: disable=too-many-arguments
     if not isinstance(targets, list):
         raise TypeError("run_test_cmd: targets is not a list")
 
-    if DEBUG or output.has_status:
+    if output.prints_command:
         with OUTPUT_LOCK:
             print_test_cmd(cmd, targets, kwargs.get("cwd"))
 
@@ -203,8 +203,8 @@ def run_test_cmd(  # pylint: disable=too-many-arguments
             sys.stdout.buffer.flush()
 
         if result.returncode == RC.OK:
-            return success(subject, duration) if DEBUG or output.has_status else RC.OK
-        return failure(subject, result.returncode, duration)
+            return success(subject, duration) if output.prints_status else RC.OK
+        return failure(subject, result.returncode, duration) if output.prints_failures else RC.status(result.returncode)
 
 
 def run_tests(
@@ -244,7 +244,7 @@ def run_tests_parallel(  # pylint: disable=too-many-arguments
 
     require_commands(cmd[0])
     if "output" not in kwargs:
-        kwargs["output"] = OutputMode.BUFFERED_WITH_STATUS
+        kwargs["output"] = OutputMode.BUFFERED_PRINT_STATUS
 
     def run_test_job(target: str | Path | Dict[str, Any]) -> int:
         if isinstance(target, dict):

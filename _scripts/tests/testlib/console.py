@@ -82,25 +82,42 @@ class Color:
 
 
 class OutputMode(StrEnum):
-    LIVE_WITH_STATUS = "live_with_status"
+    LIVE_PRINT_STATUS = "live_print_status"
+    LIVE_PRINT_COMMAND = "live_print_command"
     LIVE_QUIET = "live_quiet"
-    BUFFERED_WITH_STATUS = "buffered_with_status"
+    BUFFERED_PRINT_STATUS = "buffered_print_status"
+    BUFFERED_PRINT_COMMAND = "buffered_print_command"
     BUFFERED_QUIET = "buffered_quiet"
-    ON_FAILURE_WITH_STATUS = "on_failure_with_status"
+    ON_FAILURE_PRINT_STATUS = "on_failure_print_status"
     ON_FAILURE_QUIET = "on_failure_quiet"
     DISCARD = "discard"
 
     @property
     def is_on_failure(self) -> bool:
-        return self in (OutputMode.ON_FAILURE_WITH_STATUS, OutputMode.ON_FAILURE_QUIET)
+        return self in (OutputMode.ON_FAILURE_PRINT_STATUS, OutputMode.ON_FAILURE_QUIET)
 
     @property
     def is_buffered(self) -> bool:
-        return self in (OutputMode.BUFFERED_WITH_STATUS, OutputMode.BUFFERED_QUIET) or self.is_on_failure
+        return (
+            self in (OutputMode.BUFFERED_PRINT_STATUS, OutputMode.BUFFERED_PRINT_COMMAND, OutputMode.BUFFERED_QUIET)
+            or self.is_on_failure
+        )
 
     @property
-    def has_status(self) -> bool:
-        return self in (OutputMode.LIVE_WITH_STATUS, OutputMode.BUFFERED_WITH_STATUS, OutputMode.ON_FAILURE_WITH_STATUS)
+    def prints_status(self) -> bool:
+        return DEBUG or self in (
+            OutputMode.LIVE_PRINT_STATUS,
+            OutputMode.BUFFERED_PRINT_STATUS,
+            OutputMode.ON_FAILURE_PRINT_STATUS,
+        )
+
+    @property
+    def prints_command(self) -> bool:
+        return self.prints_status or self in (OutputMode.LIVE_PRINT_COMMAND, OutputMode.BUFFERED_PRINT_COMMAND)
+
+    @property
+    def prints_failures(self) -> bool:
+        return self.prints_status or not self.prints_command
 
     @property
     def stdout(self) -> Optional[int]:

@@ -37,7 +37,7 @@ class TestSpec:
 
     @property
     def path(self) -> ProjectPath:
-        return TESTS_PATH / f"{self.name}.py"
+        return TESTS_PATH.relative_to_cwd() / f"{self.name}.py"
 
 
 Job = Tuple[TestSpec, List[str]]
@@ -136,19 +136,24 @@ def select_jobs(args: List[str]) -> List[Job] | NoReturn:
     return parse_test_args(args)
 
 
+def get_phases_from_jobs(jobs: List[Job]) -> List[List[Job]]:
+    phases = [[job for job in jobs if not job[0].exclusive], *([job] for job in jobs if job[0].exclusive)]
+    return [phase for phase in phases if phase]
+
+
 def run_jobs(jobs: List[Job], max_workers: int) -> List[int]:
     rcs: List[int] = []
     failed: List[str] = []
-    tests_dir = TESTS_PATH.relative_to_cwd()
-    for phase in [[job for job in jobs if not job[0].exclusive], *([job] for job in jobs if job[0].exclusive)]:
-        if not phase:
-            continue
+    tests_dir_str = str(TESTS_PATH.relative_to_cwd())
+    for phase in get_phases_from_jobs(jobs):
         targets = [{"args": [test.path, *args], "subject": test.name} for test, args in phase]
-        subject = " ".join([str(tests_dir)] + [test.name for test, _ in phase])
+        subject = " ".join([tests_dir_str] + [test.name for test, _ in phase])
         workers = max_workers if len(targets) > 1 else 1
-        output = OutputMode.BUFFERED_QUIET if workers > 1 else OutputMode.LIVE_QUIET
-        rcs.append(run_tests_parallel(PYTHON_CMD, targets, subject, max_workers=workers, failed=failed, output=output))
-        if RC.is_signal(rcs[-1]):
+        output = OutputMode.BUFFERED_PRINT_COMMAND if workers > 1 else OutputMode.LIVE_PRINT_COMMAND
+
+        rc = run_tests_parallel(PYTHON_CMD, targets, subject, max_workers=workers, failed=failed, output=output)
+        rcs.append(rc)
+        if RC.is_signal(rc):
             break
 
     if failed and len(jobs) > 1:  # A single test reports itself.

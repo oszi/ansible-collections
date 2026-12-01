@@ -45,7 +45,7 @@ def is_vault_encrypted(path: Path | str) -> bool | NoReturn:
     return VAULT_ENVELOPE.fullmatch(content) is not None
 
 
-@boolean_test_decorator("ansible-vault.py")
+@boolean_test_decorator("ansible-vault")
 def assert_ansible_vault_files() -> bool:
     if paths := [path for path in git_ls_files(VAULT_PATHSPECS) if not is_vault_encrypted(path)]:
         print(*paths, sep="\n", flush=True)

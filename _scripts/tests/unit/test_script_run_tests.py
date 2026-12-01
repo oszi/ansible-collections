@@ -80,8 +80,9 @@ class TestRunner(unittest.TestCase):
     def test_targets(self):
         _, calls, _, _ = self.main("python", "[", "--units", "]")
         self.assertEqual(calls[0]["cmd"], [sys.executable])
-        self.assertEqual(calls[0]["subject"], f"{TESTS_PATH.relative_to_cwd()} python")
-        self.assertEqual(calls[0]["targets"], [{"args": [TESTS_PATH / "python.py", "--units"], "subject": "python"}])
+        tests_dir = TESTS_PATH.relative_to_cwd()  # Test paths are relative to the current directory, like the subject.
+        self.assertEqual(calls[0]["subject"], f"{tests_dir} python")
+        self.assertEqual(calls[0]["targets"], [{"args": [tests_dir / "python.py", "--units"], "subject": "python"}])
 
     def test_workers(self):
         for argv, workers, buffered in (
@@ -94,11 +95,15 @@ class TestRunner(unittest.TestCase):
                 rc, calls, _, _ = self.main(*argv)
                 self.assertEqual(rc, RC.OK)
                 self.assertEqual(calls[0]["max_workers"], workers)
-                self.assertEqual(calls[0]["output"], OutputMode.BUFFERED_QUIET if buffered else OutputMode.LIVE_QUIET)
+                self.assertEqual(
+                    calls[0]["output"], OutputMode.BUFFERED_PRINT_COMMAND if buffered else OutputMode.LIVE_PRINT_COMMAND
+                )
 
         # The exclusive phase runs live.
         _, calls, _, _ = self.main("--all")
-        self.assertEqual([call["output"] for call in calls], [OutputMode.BUFFERED_QUIET, OutputMode.LIVE_QUIET])
+        self.assertEqual(
+            [call["output"] for call in calls], [OutputMode.BUFFERED_PRINT_COMMAND, OutputMode.LIVE_PRINT_COMMAND]
+        )
 
     def test_usage_errors(self):
         for argv, rc in (

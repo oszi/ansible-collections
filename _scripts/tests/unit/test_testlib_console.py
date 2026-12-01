@@ -1,10 +1,11 @@
 # pylint: disable=line-too-long,missing-class-docstring,missing-function-docstring,missing-module-docstring
 import os
+import subprocess as sp
 import unittest
 
 from unittest import mock
 
-from testlib import RC, getenv_bool, print_debug, print_hint, split_passthrough_args
+from testlib import RC, OutputMode, getenv_bool, print_debug, print_hint, split_passthrough_args
 
 
 class TestRC(unittest.TestCase):
@@ -30,6 +31,20 @@ class TestRC(unittest.TestCase):
             self.assertTrue(RC.is_early_exit(rc), rc)
         for rc in (RC.OK, RC.ERROR, RC.SIGNAL_BASE, RC.SIGNAL_MAX + 1):
             self.assertFalse(RC.is_early_exit(rc), rc)
+
+
+class TestOutputMode(unittest.TestCase):
+    def test_properties(self):
+        for mode in OutputMode:
+            with self.subTest(mode=mode):
+                self.assertEqual(mode.prints_command, mode.prints_status or mode.name.endswith("_PRINT_COMMAND"))
+                self.assertEqual(mode.prints_failures, mode.prints_status or not mode.prints_command)
+                self.assertEqual(mode.is_buffered, mode.name.startswith(("BUFFERED_", "ON_FAILURE_")))
+                self.assertEqual(mode.stdin, sp.DEVNULL if mode.is_buffered else None)
+                self.assertEqual(mode.stderr, sp.STDOUT if mode.stdout is not None else None)
+        self.assertEqual(OutputMode.DISCARD.stdout, sp.DEVNULL)
+        self.assertEqual(OutputMode.BUFFERED_PRINT_COMMAND.stdout, sp.PIPE)
+        self.assertEqual(OutputMode.LIVE_PRINT_COMMAND.stdargs, {"stdout": None, "stderr": None, "stdin": None})
 
 
 class TestConsole(unittest.TestCase):

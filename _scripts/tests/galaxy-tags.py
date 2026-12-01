@@ -17,7 +17,7 @@ args_parser = ArgumentParser(
 )
 
 
-@boolean_test_decorator("galaxy-tags.py")
+@boolean_test_decorator("galaxy-tags")
 def assert_role_tags() -> bool:
     rc = RC.OK
     role_count = 0

@@ -269,14 +269,14 @@ class TestSelection(TempProjectTestCase):
                 _, _, molecule = self.main("--workers", workers, "oszi.general.base")
                 self.assertEqual(molecule.call_args.args, (["molecule", "test"], targets))
                 self.assertEqual(molecule.call_args.kwargs["max_workers"], max_workers)
-                self.assertEqual(molecule.call_args.kwargs["output"], OutputMode.ON_FAILURE_WITH_STATUS)
+                self.assertEqual(molecule.call_args.kwargs["output"], OutputMode.ON_FAILURE_PRINT_STATUS)
 
     def test_main_output(self):
         # Live with one worker or one scenario, otherwise buffered; test is checked in test_main_workers.
         for argv, output in (
-            (("--workers", "1", "oszi.general.base", "--", "converge"), OutputMode.LIVE_WITH_STATUS),
-            (("--workers", "4", "oszi.general.app", "--", "converge"), OutputMode.LIVE_WITH_STATUS),
-            (("--workers", "4", "oszi.general.base", "--", "converge"), OutputMode.BUFFERED_WITH_STATUS),
+            (("--workers", "1", "oszi.general.base", "--", "converge"), OutputMode.LIVE_PRINT_STATUS),
+            (("--workers", "4", "oszi.general.app", "--", "converge"), OutputMode.LIVE_PRINT_STATUS),
+            (("--workers", "4", "oszi.general.base", "--", "converge"), OutputMode.BUFFERED_PRINT_STATUS),
         ):
             with self.subTest(argv=argv):
                 _, _, molecule = self.main(*argv)
