@@ -47,6 +47,7 @@ TESTS = (
     TestSpec("ansible-lint", all_arg=True),  # ~2m --all
     TestSpec("ansible-test", all_arg=True),  # ~30s --all
     TestSpec("python"),  # ~10s
+    TestSpec("unit-tests"),  # ~3s
     TestSpec("shellcheck"),
     TestSpec("ansible-vault"),
     TestSpec("galaxy-tags"),
@@ -135,7 +136,6 @@ def select_jobs(args: List[str]) -> List[Job] | NoReturn:
     return parse_test_args(args)
 
 
-# Prints the names of failed tests last, across phases, also when an interrupted phase ends the run.
 def run_jobs(jobs: List[Job], max_workers: int) -> List[int]:
     rcs: List[int] = []
     failed: List[str] = []

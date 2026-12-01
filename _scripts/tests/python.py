@@ -9,7 +9,6 @@ from tempfile import TemporaryDirectory
 from testlib import (
     PYTHON_INTERPRETERS,
     PYTHON_PATHSPECS,
-    TESTS_PATH,
     RC,
     OutputMode,
     chdir_project,
@@ -31,17 +30,14 @@ PYLINT_CMD = [
     "--",
 ]
 
-UNITTEST_CMD = [sys.executable, "-m", "unittest", "discover", "-s", "unit", "-t", "."]
-
 args_parser = ArgumentParser(
-    usage="python.py [--help] [--black] [--pylint] [--units] [PATHS...]",
-    description="Run black and pylint on python scripts in the repository, and the unit tests of the test scripts.",
-    epilog="Without arguments, run black in check mode, pylint, and the unit tests.",
+    usage="python.py [--help] [--black] [--pylint] [PATHS...]",
+    description="Run black and pylint on python scripts in the repository.",
+    epilog="Without arguments, run black in check mode and pylint.",
 )
 
 args_parser.add_argument("--black", help="select: reformat files with black", action="store_true", default=False)
 args_parser.add_argument("--pylint", help="select: run pylint", action="store_true", default=False)
-args_parser.add_argument("--units", help="select: run the unit tests", action="store_true", default=False)
 args_parser.add_argument("paths", help="[PATHS ...]", nargs="*")
 
 
@@ -56,12 +52,8 @@ def main() -> None:
         tempdir = TemporaryDirectory(prefix="ansible-python-tests-")  # pylint: disable=consider-using-with
         env["XDG_CACHE_HOME"] = tempdir.name
 
-    run_all = not (app_args.black or app_args.pylint or app_args.units)
-    rc_black = rc_pylint = rc_units = RC.OK
-
-    if (run_all and not app_args.paths) or app_args.units:
-        units_env = env | {"TESTLIB_COLORS_ENABLED": "False", "TESTLIB_DEBUG": "False", "PYTHONDONTWRITEBYTECODE": "1"}
-        rc_units = run_tests(UNITTEST_CMD, None, "unit tests", cwd=TESTS_PATH, env=units_env)
+    run_all = not (app_args.black or app_args.pylint)
+    rc_black = rc_pylint = RC.OK
 
     # Run black live if asked explicitly, otherwise run it in a thread pool one by one which works
     # in restrictive sandboxes that disallow python process pools; see run_tests_parallel.
@@ -77,7 +69,7 @@ def main() -> None:
     if run_all or app_args.pylint:
         rc_pylint = run_tests(PYLINT_CMD, paths, env=env)
 
-    RC.select(rc_black, rc_pylint, rc_units, sys_exit=True)
+    RC.select(rc_black, rc_pylint, sys_exit=True)
 
 
 if __name__ == "__main__":

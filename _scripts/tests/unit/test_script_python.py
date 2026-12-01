@@ -41,12 +41,11 @@ class TestPythonMain(unittest.TestCase):
 
     def test_selection(self):
         for argv, subjects, paths in (
-            ((), ["unit tests", "black", "pylint"], ["x.py"]),
-            (("given.py", "other.py"), ["black", "pylint"], ["given.py", "other.py"]),  # Skips unit tests.
-            (("--units", "given.py"), ["unit tests"], None),
+            ((), ["black", "pylint"], ["x.py"]),
+            (("given.py", "other.py"), ["black", "pylint"], ["given.py", "other.py"]),
             (("--black",), ["black"], ["x.py"]),
             (("--black", "given.py"), ["black"], ["given.py"]),
-            (("--pylint", "--units"), ["unit tests", "pylint"], ["x.py"]),
+            (("--pylint",), ["pylint"], ["x.py"]),
         ):
             with self.subTest(argv=argv):
                 rc, runs = self.main(*argv)
@@ -59,8 +58,7 @@ class TestPythonMain(unittest.TestCase):
 
     def test_failures(self):
         # Every failure fails the test, after running the rest.
-        for subject in ("unit tests", "black", "pylint"):
+        for subject in ("black", "pylint"):
             with self.subTest(subject=subject):
-                self.assertEqual(self.subjects(rcs={subject: 3}), (3, ["unit tests", "black", "pylint"]))
-        self.assertEqual(self.subjects("--units", rcs={"unit tests": 3}), (3, ["unit tests"]))
+                self.assertEqual(self.subjects(rcs={subject: 3}), (3, ["black", "pylint"]))
         self.assertEqual(self.subjects("--black", rcs={"black": 3}), (3, ["black"]))
