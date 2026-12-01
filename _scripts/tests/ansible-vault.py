@@ -9,15 +9,20 @@ from typing import NoReturn
 from testlib import boolean_test_decorator, chdir_project, error_code, git_ls_files
 
 VAULT_PATHSPECS = (
-    "**_vars/**vault.yaml",
-    "**_vars/**vault.yml",
-    "**_vars/**vault.json",
-    "**/private.pem",
-    "**/privkey.pem",
-    "**/*[-.]key.pem",
+    "*vault.yaml",
+    "*vault.yml",
+    "*vault.json",
     "*.key",
     "*.csr",
     "*.p12",
+    "*.pfx",
+    ":(glob)**/private.pem",
+    ":(glob)**/privkey.pem",
+    ":(glob)**/*[-.]key.pem",
+    ":(glob)**/id_rsa*",
+    ":(glob)**/id_ecdsa*",
+    ":(glob)**/id_ed25519*",
+    ":(glob)**/id_dsa*",
 )
 
 # The whole envelope written by ansible-vault: header, then hex lines only.

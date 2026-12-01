@@ -57,8 +57,13 @@ class TestAnsibleVaultMain(TempProjectTestCase):
             "group_vars/all/vault.yml": "secret: x\n",  # Untracked.
             "group_vars/all/vault.yaml": f"{ENCRYPTED}secret: x\n",  # Plaintext after the envelope.
             "inventory/host_vars/h/vault.json": "{}\n",
+            "inventory/vault.yml": "secret: x\n",  # Outside *_vars.
             "roles/x/files/privkey.pem": "x\n",
+            "roles/x/files/id_ed25519": "x\n",
+            "roles/x/files/id_rsa_4096": "x\n",
             "tls/x.key": "x\n",
+            "x.p12": "x\n",
+            "x.pfx": "x\n",
         }.items():
             with self.subTest(path=path):
                 self.write(path, content)
