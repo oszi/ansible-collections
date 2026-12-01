@@ -7,6 +7,8 @@ from pathlib import Path
 from testlib import (
     PYTHON_INTERPRETERS,
     PYTHON_PATHSPECS,
+    SHELL_INTERPRETERS,
+    SHELL_PATHSPECS,
     ProjectPath,
     chdir_project,
     git_ls_files_with_interpreters,
@@ -114,6 +116,28 @@ class TestGitLsFilesWithInterpreters(TempDirTestCase):
 
         paths = git_ls_files_with_interpreters(PYTHON_PATHSPECS, PYTHON_INTERPRETERS)
         expected = ["_scripts/both.py", "_scripts/tool", "a.py", "sub/b.py", "x/bin/tool"]
+        self.assertEqual(paths, [ProjectPath(path) for path in expected])
+
+    def test_shell(self):
+        git(self.tmp, "init", "-q")
+        os.chdir(self.tmp)
+        for path, content in {
+            "x.sh": "",
+            "x.zsh": "",
+            "home/.bashrc": "",
+            "home/.profile": "",
+            "x/bin/sh": "#!/bin/sh\n",
+            "x/bin/env": "#!/usr/bin/env bash\n",
+            "x/bin/opts": "#!/bin/bash -e\n",
+            "x/bin/py": "#!/usr/bin/env python3\n",
+            "x/bin/run.sh.j2": "#!/bin/sh\n",  # Template.
+            "ignored.sh": "",
+            ".gitignore": "ignored.sh\n",
+        }.items():
+            self.write(path, content)
+
+        paths = git_ls_files_with_interpreters(SHELL_PATHSPECS, SHELL_INTERPRETERS)
+        expected = ["home/.bashrc", "home/.profile", "x/bin/env", "x/bin/opts", "x/bin/sh", "x.sh", "x.zsh"]
         self.assertEqual(paths, [ProjectPath(path) for path in expected])
 
 

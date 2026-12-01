@@ -34,8 +34,6 @@ class TestGalaxyTagsMain(TempProjectTestCase):
             with self.subTest(name=name):
                 meta = tags if isinstance(tags, str) else yaml.safe_dump({"galaxy_info": {"galaxy_tags": tags}})
                 self.write(f"{ROLES}/{name}/meta/main.yml", meta)
-                self.stderr.seek(0)
-                self.stderr.truncate()
                 self.assertEqual(self.main(), RC.ERROR)
                 self.assertIn(f"oszi.general.{name} must have {error}", self.stderr.getvalue())
                 shutil.rmtree(self.tmp / ROLES / name)

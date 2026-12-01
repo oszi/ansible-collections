@@ -4,7 +4,7 @@ import sys
 import unittest
 
 from contextlib import redirect_stderr
-from typing import Dict, List, Tuple
+from typing import Any, Dict, List, Tuple
 from unittest import mock
 
 from testlib import RC
@@ -13,19 +13,15 @@ from .fixtures import load_script
 
 
 class TestPythonMain(unittest.TestCase):
-    def setUp(self):
-        self.runs = []
-
-    def main(self, *argv: str, rcs: Dict[str, int] | None = None) -> Tuple[int, List[str]]:
-        """The exit code of main and the subjects of the stubbed runs, which return their code in rcs."""
+    def main(self, *argv: str, rcs: Dict[str, int] | None = None) -> Tuple[int, List[Tuple[str, List[str], Any]]]:
+        """The exit code of main and the (subject, cmd, targets) of the stubbed runs, which return their code in rcs."""
         script = load_script("python.py")
-        subjects = []
-        self.runs.clear()
+        runs = []
 
         def run(cmd, targets=None, subject=None, **_kwargs):
-            subjects.append(subject or cmd[0])
-            self.runs.append((cmd, targets))
-            return (rcs or {}).get(subjects[-1], RC.OK)
+            subject = subject or cmd[0]
+            runs.append((subject, cmd, targets))
+            return (rcs or {}).get(subject, RC.OK)
 
         with (
             mock.patch.object(sys, "argv", ["python.py", *argv]),
@@ -37,7 +33,11 @@ class TestPythonMain(unittest.TestCase):
             self.assertRaises(SystemExit) as cm,
         ):
             script.main()
-        return cm.exception.code, subjects
+        return cm.exception.code, runs
+
+    def subjects(self, *argv: str, rcs: Dict[str, int] | None = None) -> Tuple[int, List[str]]:
+        rc, runs = self.main(*argv, rcs=rcs)
+        return rc, [subject for subject, _, _ in runs]
 
     def test_selection(self):
         for argv, subjects, paths in (
@@ -49,8 +49,9 @@ class TestPythonMain(unittest.TestCase):
             (("--pylint", "--units"), ["unit tests", "pylint"], ["x.py"]),
         ):
             with self.subTest(argv=argv):
-                self.assertEqual(self.main(*argv), (RC.OK, subjects))
-                for subject, (cmd, targets) in zip(subjects, self.runs):
+                rc, runs = self.main(*argv)
+                self.assertEqual((rc, [subject for subject, _, _ in runs]), (RC.OK, subjects))
+                for subject, cmd, targets in runs:
                     if subject in ("black", "pylint"):
                         self.assertEqual(targets, paths)
                     if subject == "black":
@@ -60,6 +61,6 @@ class TestPythonMain(unittest.TestCase):
         # Every failure fails the test, after running the rest.
         for subject in ("unit tests", "black", "pylint"):
             with self.subTest(subject=subject):
-                self.assertEqual(self.main(rcs={subject: 3}), (3, ["unit tests", "black", "pylint"]))
-        self.assertEqual(self.main("--units", rcs={"unit tests": 3}), (3, ["unit tests"]))
-        self.assertEqual(self.main("--black", rcs={"black": 3}), (3, ["black"]))
+                self.assertEqual(self.subjects(rcs={subject: 3}), (3, ["unit tests", "black", "pylint"]))
+        self.assertEqual(self.subjects("--units", rcs={"unit tests": 3}), (3, ["unit tests"]))
+        self.assertEqual(self.subjects("--black", rcs={"black": 3}), (3, ["black"]))

@@ -20,3 +20,6 @@ os.environ.update(
         "GIT_COMMITTER_EMAIL": "test@example.invalid",
     }
 )
+
+# testlib.console evaluates these on import; assertions match uncolored output without debug lines.
+os.environ.update({"TESTLIB_COLORS_ENABLED": "False", "TESTLIB_DEBUG": "False"})

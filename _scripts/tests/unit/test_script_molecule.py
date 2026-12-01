@@ -8,7 +8,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from typing import Tuple
 from unittest import mock
 
-from testlib import NAMESPACE_PATH, RC, ProjectPath
+from testlib import NAMESPACE_PATH, RC, OutputMode, ProjectPath
 
 from .fixtures import TempDirTestCase, TempProjectTestCase, load_script
 
@@ -192,6 +192,8 @@ class TestSelection(TempProjectTestCase):
             self.select_roles()  # No release tag.
 
         self.release()
+        self.release("1.1.0")
+        self.assertEqual(self.select_roles(), set())  # Nothing changed since the previous release.
         self.write(f"{UTILS}/roles/util/tasks/main.yml", "changed")
         self.assertEqual(self.select_roles(), {"oszi.utils.util"})
 
@@ -226,6 +228,15 @@ class TestSelection(TempProjectTestCase):
         build.assert_not_called()
         molecule.assert_not_called()
 
+    def test_main_nothing_to_test(self):
+        self.release()
+        self.release("1.1.0")
+        rc, build, molecule = self.main()
+        self.assertEqual(rc, RC.OK)
+        build.assert_not_called()
+        molecule.assert_not_called()
+        self.assertIn("molecule: nothing to test!", self.stderr.getvalue())
+
     def test_main_build(self):
         rc, build, molecule = self.main("oszi.general.base", build_rc=RC.ERROR)
         self.assertEqual(rc, RC.ERROR)
@@ -259,6 +270,18 @@ class TestSelection(TempProjectTestCase):
                 _, _, molecule = self.main("--workers", workers, "oszi.general.base")
                 self.assertEqual(molecule.call_args.args, (["molecule", "test"], targets))
                 self.assertEqual(molecule.call_args.kwargs["max_workers"], max_workers)
+                self.assertEqual(molecule.call_args.kwargs["output"], OutputMode.ON_FAILURE_WITH_STATUS)
+
+    def test_main_output(self):
+        # Live with one worker or one scenario, otherwise buffered; test is checked in test_main_workers.
+        for argv, output in (
+            (("--workers", "1", "oszi.general.base", "--", "converge"), OutputMode.LIVE_WITH_STATUS),
+            (("--workers", "4", "oszi.general.app", "--", "converge"), OutputMode.LIVE_WITH_STATUS),
+            (("--workers", "4", "oszi.general.base", "--", "converge"), OutputMode.BUFFERED_WITH_STATUS),
+        ):
+            with self.subTest(argv=argv):
+                _, _, molecule = self.main(*argv)
+                self.assertEqual(molecule.call_args.kwargs["output"], output)
 
     def test_main_molecule_parallel(self):
         for option in ("--workers=2", "--parallel"):

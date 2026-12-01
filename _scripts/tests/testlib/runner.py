@@ -186,6 +186,7 @@ def run_test_cmd(  # pylint: disable=too-many-arguments
     except sp.TimeoutExpired as err:
         duration = time.monotonic() - start
         with OUTPUT_LOCK:
+            # If err.stdout was captured, stderr was redirected.
             if err.stdout is not None:
                 sys.stdout.buffer.write(err.stdout)
                 sys.stdout.buffer.flush()
@@ -198,6 +199,7 @@ def run_test_cmd(  # pylint: disable=too-many-arguments
 
     duration = time.monotonic() - start
     with OUTPUT_LOCK:
+        # If result.stdout was captured, stderr was redirected.
         if result.stdout is not None and (not output.is_on_failure or result.returncode != RC.OK):
             sys.stdout.buffer.write(result.stdout)
             sys.stdout.buffer.flush()
@@ -258,8 +260,8 @@ def run_tests_parallel(
 
         return run_test_cmd(cmd + job_args, [], job_subject, **job_kwargs)
 
-    print_test_cmd(cmd, targets, kwargs.get("cwd"))
     sys.stdout.flush()
+    print_test_cmd(cmd, targets, kwargs.get("cwd"))
     sys.stderr.flush()
 
     rc = RC.OK

@@ -120,6 +120,21 @@ class TestSelectionAndMain(TempProjectTestCase):
             self.script.main()
         return cm.exception.code, prepare, ansible_test
 
+    def test_main_default_suites(self):
+        rc, prepare, ansible_test = self.main(str(GENERAL), str(UTILS))
+        self.assertEqual(rc, RC.OK)
+        prepare.assert_called_once()
+        ansible_test.assert_called_once()
+        jobs = [(job["args"], job["cwd"]) for job in ansible_test.call_args.args[1]]
+        self.assertEqual(
+            jobs,
+            [
+                (["sanity", *self.script.ANSIBLE_TEST_ARGS], GENERAL),
+                (["sanity", *self.script.ANSIBLE_TEST_ARGS], UTILS),
+                (["units", *self.script.ANSIBLE_TEST_ARGS], UTILS),
+            ],
+        )
+
     def test_main(self):
         rc, prepare, ansible_test = self.main("--units", str(UTILS))
         self.assertEqual(rc, RC.OK)

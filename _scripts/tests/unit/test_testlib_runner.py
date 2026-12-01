@@ -10,8 +10,10 @@ from testlib import (
     RC,
     OutputMode,
     boolean_test_decorator,
+    elapsed,
     error_code,
     failure,
+    require_commands,
     run_shell_get_lines,
     run_test_cmd,
     run_tests,
@@ -98,6 +100,37 @@ class TestRunTests(unittest.TestCase):
         targets = ["exit 1", "kill -TERM $$", "exit 2"]
         with captured():
             self.assertEqual(run_tests_parallel(["sh", "-c"], targets, max_workers=1, output=OutputMode.DISCARD), 143)
+
+
+class TestRequireCommands(unittest.TestCase):
+    def test_found(self):
+        with captured() as (_, stderr):
+            self.assertIsNone(require_commands("sh", "true"))
+        self.assertEqual(stderr.getvalue(), "")
+
+    def test_missing(self):
+        with captured() as (_, stderr), self.assertRaises(SystemExit) as ctx:
+            require_commands("sh", "nonexistent-testlib-command")
+        self.assertEqual(ctx.exception.code, RC.ERROR)
+        self.assertIn("nonexistent-testlib-command not found!", stderr.getvalue())
+        self.assertIn("source venv/bin/activate", stderr.getvalue())
+
+
+class TestElapsed(unittest.TestCase):
+    def test_elapsed(self):
+        for seconds, prefix, expected in (
+            (None, " in ", ""),
+            (0, "", "0.00s"),
+            (1.234, "", "1.23s"),
+            (59.994, "", "59.99s"),
+            (61, "", "1m 1s"),
+            (119.6, "", "2m 0s"),  # Rounded.
+            (3661, "", "1h 1m 1s"),
+            (1.5, " in ", " in 1.50s"),
+            (61, " after ", " after 1m 1s"),
+        ):
+            with self.subTest(seconds=seconds, prefix=prefix):
+                self.assertEqual(elapsed(seconds, prefix), expected)
 
 
 class TestRunShellGetLines(unittest.TestCase):
