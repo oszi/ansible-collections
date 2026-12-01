@@ -5,7 +5,7 @@ import os
 import subprocess as sp
 import unittest
 
-from contextlib import redirect_stderr
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import ModuleType
@@ -17,11 +17,22 @@ from testlib import NAMESPACE_PATH, TESTS_PATH
 
 
 def load_script(name: str) -> ModuleType:
-    """A test script, e.g. ansible-vault.py, imported as a module without running its main."""
-    spec = importlib.util.spec_from_file_location(name.replace("-", "_").removesuffix(".py"), TESTS_PATH / name)
+    """A test script, e.g. ansible-vault.py or __main__.py, imported as a module without running its main."""
+    module_name = name.removesuffix(".py").replace("-", "_").strip("_")
+    spec = importlib.util.spec_from_file_location(module_name, TESTS_PATH / name)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+@contextmanager
+def captured():
+    """Captured stdout bytes, as the runner writes subprocess output to sys.stdout.buffer, and stderr text."""
+    stdout_bytes, stderr = io.BytesIO(), io.StringIO()
+    stdout = io.TextIOWrapper(stdout_bytes, encoding="utf-8")
+    with redirect_stdout(stdout), redirect_stderr(stderr):
+        yield stdout_bytes, stderr
+    stdout.detach()  # Keep the buffer readable after the wrapper is collected.
 
 
 def git(cwd: Path | str, *args: str) -> str:

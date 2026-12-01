@@ -1,10 +1,9 @@
 # pylint: disable=line-too-long,missing-class-docstring,missing-function-docstring,missing-module-docstring
-import io
 import os
 import unittest
 
-from contextlib import contextmanager, redirect_stderr, redirect_stdout
 from tempfile import TemporaryDirectory
+from unittest import mock
 
 from testlib import (
     RC,
@@ -20,15 +19,7 @@ from testlib import (
     run_tests_parallel,
 )
 
-
-@contextmanager
-def captured():
-    """Captured stdout bytes, as the runner writes subprocess output to sys.stdout.buffer, and stderr text."""
-    stdout_bytes, stderr = io.BytesIO(), io.StringIO()
-    stdout = io.TextIOWrapper(stdout_bytes, encoding="utf-8")
-    with redirect_stdout(stdout), redirect_stderr(stderr):
-        yield stdout_bytes, stderr
-    stdout.detach()  # Keep the buffer readable after the wrapper is collected.
+from .fixtures import captured
 
 
 class TestRunTestCmd(unittest.TestCase):
@@ -88,6 +79,32 @@ class TestRunTests(unittest.TestCase):
         for message in ("custom: exit 3 failed", "named passed", "custom failed", "sh: exit 4 failed", "sh failed"):
             self.assertIn(message, stderr.getvalue())
 
+    def test_parallel_failed(self):
+        failed = []
+        targets = ["exit 3", {"args": ["exit 0"], "subject": "named"}, {"args": ["exit 1"], "subject": "other"}]
+        with captured():
+            rc = run_tests_parallel(
+                ["sh", "-c"], targets, "custom", max_workers=1, failed=failed, output=OutputMode.DISCARD
+            )
+        self.assertEqual((rc, failed), (3, ["custom: exit 3", "other"]))  # In completion order.
+
+    def test_parallel_failed_raised(self):
+        # A job raising out of run_test_cmd is recorded before the error ends the run.
+        failed = []
+        with captured(), mock.patch("testlib.runner.run_test_cmd", side_effect=OSError("raised")):
+            rc = run_tests_parallel(["sh", "-c"], ["exit 0", "exit 4"], "custom", max_workers=1, failed=failed)
+        self.assertEqual((rc, failed), (RC.ERROR, ["custom: exit 0"]))
+
+    def test_parallel_failed_interrupted(self):
+        # The job interrupts the main thread waiting for it, then fails: still recorded, while the pending job is cancelled.
+        failed = []
+        targets = ["kill -INT $PPID && sleep 0.2 && exit 3", "exit 4"]
+        with captured():
+            rc = run_tests_parallel(
+                ["sh", "-c"], targets, "custom", max_workers=1, failed=failed, output=OutputMode.DISCARD
+            )
+        self.assertEqual((rc, failed), (RC.INTERRUPT, ["custom: kill -INT $PPID && sleep 0.2 && exit 3"]))
+
     def test_sys_exit(self):
         with captured(), self.assertRaises(SystemExit) as ctx:
             run_tests(["sh", "-c", "exit 5"], None, sys_exit=True)
@@ -111,7 +128,7 @@ class TestRequireCommands(unittest.TestCase):
     def test_missing(self):
         with captured() as (_, stderr), self.assertRaises(SystemExit) as ctx:
             require_commands("sh", "nonexistent-testlib-command")
-        self.assertEqual(ctx.exception.code, RC.ERROR)
+        self.assertEqual(ctx.exception.code, RC.NOT_FOUND)
         self.assertIn("nonexistent-testlib-command not found!", stderr.getvalue())
         self.assertIn("source venv/bin/activate", stderr.getvalue())
 

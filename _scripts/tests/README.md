@@ -4,9 +4,13 @@ A collection of scripts for automated tests such as source code linting.
 
 Stable interface to run tests:
 ```bash
-_scripts/run-tests.sh # [--all|ansible-lint|ansible-test|ansible-vault|galaxy-tags|molecule|python|shellcheck] ...
+_scripts/run-tests.sh # [--workers N] \
+  # [--all|ansible-lint|ansible-test|ansible-vault|galaxy-tags|molecule|python|shellcheck] ...
 ```
 `--all` runs every test, including opt-in tests, and passes `--all` to `ansible-lint`, `ansible-test`, `molecule`.
+
+Tests run on 2 workers by default, and print output as they complete; 1 worker runs tests one by one with live output.  
+Molecule runs exclusively at the end. The shell script is a shim that activates the `venv` of the project.
 
 Arguments between `[` and `]` after a test name are passed to that test verbatim, including `--`.  
 A literal `]` cannot be passed this way; run the test script directly instead.

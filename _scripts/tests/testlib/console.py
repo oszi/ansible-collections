@@ -5,7 +5,7 @@ import sys
 import time
 
 from enum import StrEnum
-from typing import Any, IO, Iterable, List, NoReturn, Optional, Tuple
+from typing import Any, Dict, IO, Iterable, List, NoReturn, Optional, Tuple
 
 __all__ = [
     "DEBUG",
@@ -21,6 +21,7 @@ __all__ = [
     "print_debug",
     "print_success",
     "print_test_cmd",
+    "print_bell",
     "split_passthrough_args",
 ]
 
@@ -110,11 +111,20 @@ class OutputMode(StrEnum):
         # If not live, redirect stderr to stdout to preserve ordering.
         return sp.STDOUT if self.stdout is not None else None
 
+    @property
+    def stdin(self) -> Optional[int]:
+        return sp.DEVNULL if self.is_buffered else None
+
+    @property
+    def stdargs(self) -> Dict[str, int]:
+        return {"stdout": self.stdout, "stderr": self.stderr, "stdin": self.stdin}
+
 
 class RC:
     OK = 0
     ERROR = 1
     TIMEOUT = 124
+    NOT_FOUND = 127
     SIGNAL_BASE = 128
     SIGNAL_MAX = SIGNAL_BASE + 64
     INTERRUPT = SIGNAL_BASE + 2  # SIGINT
@@ -196,6 +206,17 @@ def print_test_cmd(cmd: List[str], targets: Optional[List[Any]] = None, cwd: Opt
         message += f" # at {time.strftime('%H:%M:%S')}"
 
     print(message, file=sys.stderr)
+
+
+def print_bell(start_monotonic: Optional[float] = None, after_seconds: Optional[int] = None) -> None:
+    if start_monotonic is not None and after_seconds is not None:
+        if time.monotonic() - start_monotonic < after_seconds:
+            return
+
+    for fd in (sys.stdout, sys.stderr):
+        if io_is_tty(fd):
+            print("\a", end="", file=fd, flush=True)
+            return
 
 
 def split_passthrough_args(argv: List[str], keep_separator: bool = False) -> Tuple[List[str], List[str]]:

@@ -133,7 +133,7 @@ def nothing_to_test(subject: str, sys_exit: bool = False) -> int | NoReturn:
 def require_commands(*args: str) -> None | NoReturn:
     if missing := [name for name in args if shutil.which(name) is None]:
         print_hint("source venv/bin/activate")
-        error_code(f"{', '.join(missing)} not found!", sys_exit=True)
+        error_code(f"{', '.join(missing)} not found!", RC.NOT_FOUND, sys_exit=True)
 
 
 def run_shell_get_lines(shell_cmd: str, *, null_delimited: bool = False, unique: bool = False, **kwargs) -> List[str]:
@@ -180,9 +180,7 @@ def run_test_cmd(  # pylint: disable=too-many-arguments
 
     start = time.monotonic()
     try:
-        result = sp.run(
-            cmd + targets, check=False, timeout=timeout, stdout=output.stdout, stderr=output.stderr, **kwargs
-        )
+        result = sp.run(cmd + targets, check=False, timeout=timeout, **output.stdargs, **kwargs)
     except sp.TimeoutExpired as err:
         duration = time.monotonic() - start
         with OUTPUT_LOCK:
@@ -227,14 +225,15 @@ def run_tests(
     return RC.status(rc, sys_exit)
 
 
-# If target items are dicts, 'args' (list) is appended to 'cmd', 'subject' (str) is generated if empty,
-# and the rest (e.g. 'cwd') overrides kwargs passed to run_test_cmd.
-def run_tests_parallel(
+# If target items are dicts, 'args' (list) is appended to 'cmd', 'subject' (str) is generated if empty, and the rest
+# (e.g. 'cwd') overrides kwargs passed to run_test_cmd. Subjects of failed targets are appended to 'failed'.
+def run_tests_parallel(  # pylint: disable=too-many-arguments
     cmd: List[str],
     targets: List[str | Path | Dict[str, Any]],
     subject: Optional[str] = None,
     *,
     max_workers: Optional[int] = None,
+    failed: Optional[List[str]] = None,
     sys_exit: bool = False,
     **kwargs,
 ) -> int | NoReturn:
@@ -258,7 +257,13 @@ def run_tests_parallel(
             job_args = [target]
             job_subject = f"{subject}: {target}"
 
-        return run_test_cmd(cmd + job_args, [], job_subject, **job_kwargs)
+        rc = RC.ERROR
+        try:
+            rc = run_test_cmd(cmd + job_args, [], job_subject, **job_kwargs)
+        finally:
+            if rc != RC.OK and failed is not None:
+                failed.append(job_subject)
+        return rc
 
     sys.stdout.flush()
     print_test_cmd(cmd, targets, kwargs.get("cwd"))
