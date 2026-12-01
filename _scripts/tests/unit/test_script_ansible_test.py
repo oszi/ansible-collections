@@ -2,7 +2,6 @@
 import sys
 import unittest
 
-from argparse import Namespace
 from pathlib import Path
 from typing import Tuple
 from unittest import mock
@@ -50,7 +49,7 @@ class TestSelectionAndMain(TempProjectTestCase):
         self.write(f"{UTILS}/tests/unit/plugins/filter/test_f.py")
 
     def select_paths(self, *paths: Path | str, select_all: bool = False):
-        return self.script.select_paths(Namespace(paths=[ProjectPath(path) for path in paths], all=select_all))
+        return self.script.select_paths([ProjectPath(path) for path in paths], select_all)
 
     def test_select_targets(self):
         both, sanity_only = ({UTILS}, {UTILS}), ({UTILS}, set())

@@ -31,7 +31,7 @@ from testlib import (
     run_test_cmd,
     run_tests_parallel,
     select_changed_paths,
-    select_given_fqcns,
+    select_given,
     split_passthrough_args,
 )
 
@@ -190,22 +190,19 @@ def _given_roles(fqcns: Iterable[str]) -> Set[str] | NoReturn:
     return roles
 
 
-def select_roles(app_args) -> Set[str]:
+def select_roles(app_args_fqcns: List[str], app_args_all: bool, ignore_framework: bool) -> Set[str]:
     """Roles from the CLI, the roles affected since the previous release, or all roles."""
-    selected_fqcns = select_given_fqcns(app_args.fqcns, app_args.all)
-    if selected_fqcns:
-        return _given_roles(selected_fqcns)
+    given = select_given(app_args_fqcns, app_args_all, "FQCN")
+    if given.everything:
+        return _all_roles_fqcn()
+    if given.items:
+        return _given_roles(given.items)
 
-    selected_paths = (
-        select_changed_paths(FRAMEWORK_PATTERNS, app_args.ignore_framework, require_release=True)
-        if selected_fqcns == []  # Nothing given.
-        else []
-    )
-
-    if selected_fqcns is None or selected_paths is None:  # Everything.
+    changed = select_changed_paths(FRAMEWORK_PATTERNS, ignore_framework, require_release=True)
+    if changed.everything:
         return _all_roles_fqcn()
 
-    roles = _affected_roles(selected_paths)
+    roles = _affected_roles(changed.items)
     if roles:
         print_hint("Affected role(s):", sorted(roles))
     return roles
@@ -326,7 +323,7 @@ def main() -> None:
         error_code("molecule's --workers/--parallel are not supported!", sys_exit=True)
 
     chdir_project()
-    roles = select_roles(app_args)
+    roles = select_roles(app_args.fqcns, app_args.all, app_args.ignore_framework)
     scenarios = select_scenarios(roles)
     if not scenarios:
         nothing_to_test(MOLECULE_CMD[0], sys_exit=True)

@@ -3,9 +3,10 @@ import os
 import re
 import shlex
 
+from dataclasses import dataclass, field
 from fnmatch import fnmatchcase
 from pathlib import Path, PurePath
-from typing import Iterable, List, NoReturn, Optional, Sequence, Tuple
+from typing import Generic, Iterable, List, NoReturn, Optional, Sequence, Tuple, TypeVar
 
 from .console import print_debug, print_hint
 from .runner import error_code, run_shell_get_lines
@@ -18,6 +19,7 @@ __all__ = [
     "PYTHON_PATHSPECS",
     "SHELL_INTERPRETERS",
     "SHELL_PATHSPECS",
+    "Selection",
     "chdir_project",
     "git_latest_release_tag",
     "git_previous_release_with_changes",
@@ -26,8 +28,7 @@ __all__ = [
     "git_ls_files_with_interpreters",
     "has_shebang",
     "match_paths",
-    "select_given_fqcns",
-    "select_given_paths",
+    "select_given",
     "select_changed_paths",
 ]
 
@@ -41,6 +42,18 @@ PYTHON_PATHSPECS = ("*.py",)
 
 SHELL_INTERPRETERS = ("sh", "bash", "ksh", "zsh")
 SHELL_PATHSPECS = (*(f"*.{i}" for i in SHELL_INTERPRETERS), "**/*shrc", "**/.*profile")
+
+T = TypeVar("T")
+
+
+@dataclass(frozen=True)
+class Selection(Generic[T]):
+    items: List[T] = field(default_factory=list)
+    everything: bool = False
+
+    @classmethod
+    def all(cls) -> "Selection[T]":
+        return cls(everything=True)
 
 
 # Change to the project directory like run-tests.sh, and rebase paths relative to it; outside paths stay absolute.
@@ -144,42 +157,27 @@ def match_paths(paths: Iterable[Path], patterns: Iterable[str]) -> List[Path]:
     return [path for path in paths if is_match(path.parts)]
 
 
-def select_given_fqcns(given: List[str], select_all: bool) -> Optional[List[str]] | NoReturn:
+def select_given(given: List[T], select_all: bool, noun: str = "path") -> Selection[T] | NoReturn:
     if select_all and given:
-        error_code("--all cannot be combined with FQCNs.", sys_exit=True)
+        error_code(f"--all cannot be combined with {noun}s.", sys_exit=True)
     if select_all:
         print_hint("Selected everything from the command line.")
-        return None  # Everything.
+        return Selection.all()
     if given:
-        print_hint(f"Selected {len(given)} FQCN(s) from the command line.")
-        print_debug("Given FQCN(s):", given)
-        return given
-    return []  # Nothing.
-
-
-def select_given_paths(given: List[Path | str], select_all: bool) -> Optional[List[ProjectPath]] | NoReturn:
-    if select_all and given:
-        error_code("--all cannot be combined with paths.", sys_exit=True)
-    if select_all:
-        print_hint("Selected everything from the command line.")
-        return None  # Everything.
-    if given:
-        paths = [ProjectPath(path) for path in given]
-        print_hint(f"Selected {len(paths)} path(s) from the command line.")
-        print_debug("Parsed given path(s):", paths)
-        return paths
-    return []  # Nothing.
+        print_hint(f"Selected {len(given)} {noun}(s) from the command line.")
+        print_debug(f"Given {noun}(s):", given)
+    return Selection(given)
 
 
 def select_changed_paths(
     framework_patterns: Iterable[str], ignore_framework: bool = False, require_release: bool = False
-) -> Optional[List[ProjectPath]] | NoReturn:
+) -> Selection[ProjectPath] | NoReturn:
     release_with_changes = git_previous_release_with_changes()
     if release_with_changes is None:
         if require_release:
             error_code("No release tag found. Wrong repository?", sys_exit=True)
         print_hint("No release tag found, selected everything.")
-        return None  # Everything.
+        return Selection.all()
 
     release, changed_paths = release_with_changes
     print_hint(f"Changes since release {release} affect {len(changed_paths)} path(s).")
@@ -187,12 +185,10 @@ def select_changed_paths(
     if framework_changes := match_paths(changed_paths, framework_patterns):
         effect = "are ignored" if ignore_framework else "select everything"
         print_hint(f"Framework changes {effect}:", framework_changes)
-        changed_paths = (
-            [path for path in changed_paths if path not in framework_changes]
-            if ignore_framework
-            else None  # Everything.
-        )
+        if not ignore_framework:
+            return Selection.all()
+        changed_paths = [path for path in changed_paths if path not in framework_changes]
 
     if changed_paths:
         print_debug("Detected changed path(s):", changed_paths)
-    return changed_paths
+    return Selection(changed_paths)

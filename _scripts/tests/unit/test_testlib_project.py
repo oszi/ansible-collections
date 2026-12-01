@@ -10,14 +10,17 @@ from testlib import (
     SHELL_INTERPRETERS,
     SHELL_PATHSPECS,
     ProjectPath,
+    Selection,
     chdir_project,
     git_ls_files_with_interpreters,
     git_previous_release_with_changes,
     has_shebang,
     match_paths,
+    select_changed_paths,
+    select_given,
 )
 
-from .fixtures import TempDirTestCase, git
+from .fixtures import TempDirTestCase, TempProjectTestCase, git
 
 
 class TestProjectPath(unittest.TestCase):
@@ -167,3 +170,33 @@ class TestGitRelease(TempDirTestCase):
         self.write("c")
         # Uncommitted and untracked changes since the HEAD release.
         self.assertEqual(git_previous_release_with_changes(), ("1.1.0", [ProjectPath("a"), ProjectPath("c")]))
+
+
+class TestSelectGiven(TempProjectTestCase):
+    def test_select_given(self):
+        for given in (["oszi.utils", "oszi.general"], [ProjectPath("b"), ProjectPath("a")]):
+            with self.subTest(given=given):
+                self.assertEqual(select_given(given, False, "item"), Selection(given))  # Order kept.
+                with self.assertRaises(SystemExit):
+                    select_given(given, True, "item")
+        self.assertEqual(select_given([], True, "item"), Selection.all())
+        self.assertEqual(select_given([], False, "item"), Selection())  # Nothing given, not everything.
+
+
+class TestSelectChangedPaths(TempProjectTestCase):
+    def test_select_changed_paths(self):
+        self.assertEqual(select_changed_paths(["fw/"]), Selection.all())  # No release tag.
+        with self.assertRaises(SystemExit):
+            select_changed_paths(["fw/"], require_release=True)
+
+        self.release("1.0.0")
+        self.release("1.1.0")
+        self.assertEqual(select_changed_paths(["fw/"]), Selection())  # Nothing changed, not everything.
+
+        self.write("a")
+        self.write("fw/x")
+        self.assertEqual(select_changed_paths(["fw/"]), Selection.all())  # Framework changes.
+        self.assertEqual(select_changed_paths(["fw/"], ignore_framework=True), Selection([ProjectPath("a")]))
+        self.assertEqual(
+            select_changed_paths(["fw/"], ignore_framework=True, require_release=True), Selection([ProjectPath("a")])
+        )

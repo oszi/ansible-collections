@@ -17,7 +17,7 @@ from testlib import (
     run_test_cmd,
     run_tests_parallel,
     select_changed_paths,
-    select_given_paths,
+    select_given,
 )
 
 UNIT_TESTS_PATH = Path("tests") / "unit"
@@ -96,20 +96,20 @@ def select_targets(paths: List[ProjectPath], commands: Tuple[str, ...]) -> Dict[
     return selected
 
 
-def select_paths(app_args) -> List[ProjectPath]:
+def select_paths(app_args_paths: List[ProjectPath], app_args_all: bool) -> List[ProjectPath]:
     """Collection paths of the selection; every collection for everything."""
-    selected_paths = select_given_paths(app_args.paths, app_args.all)
-    if selected_paths:
-        for path in selected_paths:
+    selection = select_given(app_args_paths, app_args_all)
+    if selection.items:
+        for path in selection.items:
             if not path.collection_dir:
                 error_code(f"{path} is not in a collection of {NAMESPACE_PATH}!", sys_exit=True)
-        return selected_paths
+        return selection.items
 
-    if selected_paths == []:  # Nothing given.
-        selected_paths = select_changed_paths(FRAMEWORK_PATTERNS)
-    if selected_paths is None:  # Everything.
+    if not selection.everything:
+        selection = select_changed_paths(FRAMEWORK_PATTERNS)
+    if selection.everything:
         return ProjectPath.all_collections()  # Empty in parent repositories.
-    return [path for path in selected_paths if path.collection_dir]
+    return [path for path in selection.items if path.collection_dir]
 
 
 def prepare_containers(cwd: ProjectPath | str) -> int:
@@ -129,7 +129,7 @@ def main() -> None:
     app_args = args_parser.parse_args()
     app_args.paths = chdir_project(app_args.paths)
     commands = tuple(command for command in COMMANDS if getattr(app_args, command)) or COMMANDS
-    selected = select_targets(select_paths(app_args), commands)
+    selected = select_targets(select_paths(app_args.paths, app_args.all), commands)
     jobs = [
         {
             "args": [command, *ANSIBLE_TEST_ARGS],

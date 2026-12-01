@@ -6,16 +6,17 @@ import sys
 
 from argparse import ArgumentParser, Namespace
 from tempfile import TemporaryDirectory
-from typing import Iterable, List, Optional
+from typing import Iterable, List
 
 from testlib import (
     ANSIBLE_NO_PROMPT_ENV,
     ProjectPath,
+    Selection,
     chdir_project,
     print_debug,
     run_tests,
     select_changed_paths,
-    select_given_paths,
+    select_given,
     split_passthrough_args,
 )
 
@@ -90,15 +91,19 @@ def _changed_lint_paths(paths: Iterable[ProjectPath], options: Namespace) -> Lis
     return sorted(lint_paths)
 
 
-def select_paths(app_args: Namespace, ansible_lint_args: List[str]) -> Optional[List[ProjectPath]]:
-    """Paths from the CLI, the paths changed since the previous release, or None for everything."""
-    selected_paths = select_given_paths(app_args.paths, app_args.all)
-    if selected_paths == []:  # Nothing given.
-        options = _lint_options(ansible_lint_args)
-        selected_paths = select_changed_paths(_framework_patterns(options))
-        if selected_paths:
-            return _changed_lint_paths(selected_paths, options)
-    return selected_paths  # None for everything.
+def select_paths(
+    app_args_paths: List[ProjectPath], app_args_all: bool, ansible_lint_args: List[str]
+) -> Selection[ProjectPath]:
+    """Paths from the CLI, the lintable paths changed since the previous release, or everything."""
+    selection = select_given(app_args_paths, app_args_all)
+    if selection.everything or selection.items:
+        return selection
+
+    options = _lint_options(ansible_lint_args)
+    selection = select_changed_paths(_framework_patterns(options))
+    if selection.everything or not selection.items:
+        return selection
+    return Selection(_changed_lint_paths(selection.items, options))
 
 
 def main() -> None:
@@ -121,7 +126,8 @@ def main() -> None:
     # Change ansible temp directory for read-only, agentic environments.
     os.environ.setdefault("ANSIBLE_LOCAL_TEMP", tempdir.name)
 
-    paths = select_paths(app_args, ansible_lint_args)
+    selection = select_paths(app_args.paths, app_args.all, ansible_lint_args)
+    paths = None if selection.everything else selection.items
     run_tests(ANSIBLE_LINT_CMD + ansible_lint_args + ["--"], paths, sys_exit=True)
 
 

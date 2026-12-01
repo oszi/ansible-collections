@@ -3,7 +3,6 @@ import io
 import sys
 import unittest
 
-from argparse import Namespace
 from contextlib import redirect_stderr, redirect_stdout
 from typing import Tuple
 from unittest import mock
@@ -85,7 +84,7 @@ class TestSelection(TempProjectTestCase):
         return [ProjectPath(f"{NAMESPACE_PATH}/{name.replace('/', f'/{SCENARIOS}/')}") for name in names]
 
     def select_roles(self, *fqcns: str, select_all: bool = False, ignore_framework: bool = False):
-        return self.script.select_roles(Namespace(fqcns=list(fqcns), all=select_all, ignore_framework=ignore_framework))
+        return self.script.select_roles(list(fqcns), select_all, ignore_framework)
 
     def main(self, *argv: str, build_rc: int = RC.OK, molecule_rc: int = RC.OK) -> Tuple[int, mock.Mock, mock.Mock]:
         """The exit code of main and the stubs of the build playbook and molecule runs; detected workers are 3."""

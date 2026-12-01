@@ -8,7 +8,7 @@ from argparse import Namespace
 from tempfile import TemporaryDirectory
 from unittest import mock
 
-from testlib import ANSIBLE_NO_PROMPT_ENV, NAMESPACE_PATH, RC, ProjectPath, match_paths
+from testlib import ANSIBLE_NO_PROMPT_ENV, NAMESPACE_PATH, RC, ProjectPath, Selection, match_paths
 
 from .fixtures import TempProjectTestCase, load_script
 
@@ -58,8 +58,7 @@ class TestSelection(TempProjectTestCase):
         self.write(f"{OTHER}/roles/y/tasks/main.yml", "- ansible.builtin.debug: {}\n")
 
     def select_paths(self, *paths: str, select_all: bool = False):
-        app_args = Namespace(paths=[ProjectPath(path) for path in paths], all=select_all)
-        return self.script.select_paths(app_args, [])
+        return self.script.select_paths([ProjectPath(path) for path in paths], select_all, [])
 
     def test_changed_lint_paths(self):
         changed_lint_paths = self.script._changed_lint_paths  # pylint: disable=protected-access
@@ -80,19 +79,21 @@ class TestSelection(TempProjectTestCase):
         self.assertEqual(changed_lint_paths(paths, options), [role_x])  # Unique.
 
     def test_select_given_paths(self):
-        self.assertEqual(self.select_paths(f"{OTHER}/roles/y"), [ProjectPath(f"{OTHER}/roles/y")])  # Bypass exclusions.
-        self.assertIsNone(self.select_paths(select_all=True))
+        self.assertEqual(
+            self.select_paths(f"{OTHER}/roles/y"), Selection([ProjectPath(f"{OTHER}/roles/y")])
+        )  # Bypass exclusions.
+        self.assertEqual(self.select_paths(select_all=True), Selection.all())
         with self.assertRaises(SystemExit):
             self.select_paths(GENERAL, select_all=True)
 
     def test_select_no_release(self):
-        self.assertIsNone(self.select_paths())
+        self.assertEqual(self.select_paths(), Selection.all())
 
     def test_select_nothing_to_lint(self):
         self.release()
         self.write(f"{OTHER}/roles/y/tasks/main.yml", "- ansible.builtin.debug: {msg: x}\n")
         (self.tmp / GENERAL / "playbooks/p.yml").unlink()
-        self.assertEqual(self.select_paths(), [])  # Excluded and deleted paths only, not everything.
+        self.assertEqual(self.select_paths(), Selection())  # Excluded and deleted paths only, not everything.
 
     # Assert discovery-dependent selections before any further get_config call of the project in the process:
     # ansible-lint 26.8 caches the parsed configuration file by path and merge_config pops its lists,
@@ -101,13 +102,13 @@ class TestSelection(TempProjectTestCase):
         self.release()
         self.write(f"{GENERAL}/roles/x/tasks/main.yml", "- ansible.builtin.debug: {msg: x}\n")
         self.write(f"{OTHER}/roles/y/tasks/main.yml", "- ansible.builtin.debug: {msg: x}\n")
-        self.assertEqual(self.select_paths(), [ProjectPath(f"{GENERAL}/roles/x")])
+        self.assertEqual(self.select_paths(), Selection([ProjectPath(f"{GENERAL}/roles/x")]))
 
         for path in ("ansible.cfg", ".ansible-lint", "requirements.yml", "_scripts/tests/ansible-lint.py"):
             with self.subTest(path=path):
                 content = (self.tmp / path).read_text(encoding="utf-8") if (self.tmp / path).exists() else ""
                 self.write(path, content + "\n")  # Keeps the configuration valid.
-                self.assertIsNone(self.select_paths())  # Framework changes.
+                self.assertEqual(self.select_paths(), Selection.all())  # Framework changes.
                 self.discard(path)
 
 
@@ -131,3 +132,16 @@ class TestMain(TempProjectTestCase):
                     [ProjectPath("given playbook.yml")],
                     "ansible-lint",
                 )
+
+    def test_main_all(self):
+        script = load_script("ansible-lint.py")
+        with (
+            mock.patch.object(sys, "argv", ["ansible-lint.py", "--all", "--", "--offline"]),
+            mock.patch.dict(os.environ),
+            mock.patch("testlib.runner.require_commands"),
+            mock.patch("testlib.runner.run_test_cmd", return_value=RC.OK) as run,
+            self.assertRaises(SystemExit) as cm,
+        ):
+            script.main()
+        self.assertEqual(cm.exception.code, RC.OK)
+        run.assert_called_once_with(["ansible-lint", "--offline", "--"], [], "ansible-lint")  # Discovers everything.
