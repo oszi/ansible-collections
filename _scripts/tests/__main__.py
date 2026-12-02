@@ -5,7 +5,7 @@ import sys
 import time
 
 from dataclasses import dataclass
-from typing import List, NoReturn, Optional, Tuple
+from typing import Any, Dict, List, NoReturn, Optional, Tuple
 
 from testlib import (
     TESTS_PATH,
@@ -40,7 +40,24 @@ class TestSpec:
         return TESTS_PATH.relative_to_cwd() / f"{self.name}.py"
 
 
-Job = Tuple[TestSpec, List[str]]
+@dataclass
+class Job:
+    test: TestSpec
+    args: List[Any]
+
+
+@dataclass
+class Phase:
+    jobs: List[Job]
+
+    @property
+    def targets(self) -> List[Dict[str, Any]]:
+        return [{"args": [job.test.path, *job.args], "subject": job.test.name} for job in self.jobs]
+
+    @property
+    def subject(self) -> str:
+        return " ".join([str(TESTS_PATH.relative_to_cwd())] + [job.test.name for job in self.jobs])
+
 
 # Ordered; longest non-exclusive tests first, so they never share a worker.
 TESTS = (
@@ -106,7 +123,7 @@ def parse_test_args(args: List[str]) -> List[Job] | NoReturn:
             if arg == "]":
                 in_args = False
             else:
-                jobs[-1][1].append(arg)
+                jobs[-1].args.append(arg)
         elif arg == "[":
             if not after_name:
                 error_code("'[' must follow a test name!", sys_exit=True)
@@ -114,7 +131,7 @@ def parse_test_args(args: List[str]) -> List[Job] | NoReturn:
         elif arg == "]":
             error_code("']' unmatched!", sys_exit=True)
         elif test := find_test(arg):
-            jobs.append((test, []))
+            jobs.append(Job(test, []))
             after_name = True
         else:
             tests_dir = TESTS_PATH.relative_to_cwd()
@@ -126,32 +143,34 @@ def parse_test_args(args: List[str]) -> List[Job] | NoReturn:
 
 def select_jobs(args: List[str]) -> List[Job] | NoReturn:
     if not args:
-        return [(test, []) for test in TESTS if not test.opt_in]
+        return [Job(test, []) for test in TESTS if not test.opt_in]
+
     if args[0] == "--all":
         if len(args) != 1:
             error_code("--all takes no other arguments!", sys_exit=True)
-        return [(test, ["--all"] if test.all_arg else []) for test in TESTS]
+        return [Job(test, ["--all"] if test.all_arg else []) for test in TESTS]
+
     if args[0] in ("-h", "--help"):
         exit_with_usage()
     return parse_test_args(args)
 
 
-def get_phases_from_jobs(jobs: List[Job]) -> List[List[Job]]:
-    phases = [[job for job in jobs if not job[0].exclusive], *([job] for job in jobs if job[0].exclusive)]
-    return [phase for phase in phases if phase]
+def get_phases(jobs: List[Job]) -> List[Phase]:
+    phases = [Phase([job for job in jobs if not job.test.exclusive])]
+    phases.extend(Phase([job]) for job in jobs if job.test.exclusive)
+    return [phase for phase in phases if phase.jobs]
 
 
 def run_jobs(jobs: List[Job], max_workers: int) -> List[int]:
     rcs: List[int] = []
     failed: List[str] = []
-    tests_dir_str = str(TESTS_PATH.relative_to_cwd())
-    for phase in get_phases_from_jobs(jobs):
-        targets = [{"args": [test.path, *args], "subject": test.name} for test, args in phase]
-        subject = " ".join([tests_dir_str] + [test.name for test, _ in phase])
-        workers = max_workers if len(targets) > 1 else 1
+    for phase in get_phases(jobs):
+        workers = max_workers if len(phase.jobs) > 1 else 1
         output = OutputMode.BUFFERED_PRINT_COMMAND if workers > 1 else OutputMode.LIVE_PRINT_COMMAND
 
-        rc = run_tests_parallel(PYTHON_CMD, targets, subject, max_workers=workers, failed=failed, output=output)
+        rc = run_tests_parallel(
+            PYTHON_CMD, phase.targets, phase.subject, max_workers=workers, failed=failed, output=output
+        )
         rcs.append(rc)
         if RC.is_signal(rc):
             break
