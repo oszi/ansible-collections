@@ -106,25 +106,25 @@ class TestRunner(unittest.TestCase):
         )
 
     def test_usage_errors(self):
-        for argv, rc in (
-            (("unknown",), RC.NOT_FOUND),
-            (("__init__",), RC.NOT_FOUND),
-            (("[", "python", "]"), 1),
-            (("python", "]"), 1),
-            (("python", "["), 1),
-            (("python", "[", "]", "["), 1),
-            (("--all", "python"), 1),
-            (("--workers",), 1),
-            (("--workers", "x"), 1),
-            (("--workers", "0"), 1),
-            (("--workers-x", "1"), 1),
+        for argv in (
+            ("unknown",),
+            ("__init__",),
+            ("[", "python", "]"),
+            ("python", "]"),
+            ("python", "["),
+            ("python", "[", "]", "["),
+            ("--all", "python"),
+            ("--workers",),
+            ("--workers", "x"),
+            ("--workers", "0"),
+            ("--workers-x", "1"),
         ):
             with self.subTest(argv=argv):
-                self.assertEqual(self.main(*argv)[:3], (rc, [], []))
+                self.assertEqual(self.main(*argv)[:3], (RC.USAGE, [], []))
 
     def test_help(self):
         rc, calls, stdout, stderr = self.main("--help")
-        self.assertEqual((rc, calls), (2, []))
+        self.assertEqual((rc, calls), (RC.USAGE, []))
         self.assertEqual(stdout, ["ansible-lint (--all)", "python", "molecule (--all) (opt-in) (exclusive)"])
         self.assertIn(f"Usage: {sys.executable} ", stderr)
 

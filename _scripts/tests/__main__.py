@@ -93,7 +93,7 @@ def exit_with_usage() -> NoReturn:
         opt_in_suffix = " (opt-in)" if test.opt_in else ""
         exclusive_suffix = " (exclusive)" if test.exclusive else ""
         print(f"{test.name}{all_suffix}{opt_in_suffix}{exclusive_suffix}")
-    RC.status(2, sys_exit=True)
+    RC.status(RC.USAGE, sys_exit=True)
 
 
 def split_workers_arg(args: List[str]) -> Tuple[int, List[str]] | NoReturn:
@@ -101,7 +101,7 @@ def split_workers_arg(args: List[str]) -> Tuple[int, List[str]] | NoReturn:
     if args and args[0].startswith("--workers"):
         option, sep, value = args[0].partition("=")
         if option != "--workers":
-            error_code(f"Unknown option: {args[0]}", sys_exit=True)
+            error_code(f"Unknown option: {args[0]}", RC.USAGE, sys_exit=True)
         if value:
             args = args[1:]
         elif not sep and len(args) > 1:
@@ -109,9 +109,9 @@ def split_workers_arg(args: List[str]) -> Tuple[int, List[str]] | NoReturn:
         try:
             workers = int(value)
         except ValueError:
-            error_code("--workers must be a number!", sys_exit=True)
+            error_code("--workers must be a number!", RC.USAGE, sys_exit=True)
         if workers < 1:
-            error_code("--workers must be at least 1!", sys_exit=True)
+            error_code("--workers must be at least 1!", RC.USAGE, sys_exit=True)
     return workers, args
 
 
@@ -126,18 +126,18 @@ def parse_test_args(args: List[str]) -> List[Job] | NoReturn:
                 jobs[-1].args.append(arg)
         elif arg == "[":
             if not after_name:
-                error_code("'[' must follow a test name!", sys_exit=True)
+                error_code("'[' must follow a test name!", RC.USAGE, sys_exit=True)
             in_args, after_name = True, False
         elif arg == "]":
-            error_code("']' unmatched!", sys_exit=True)
+            error_code("']' unmatched!", RC.USAGE, sys_exit=True)
         elif test := find_test(arg):
             jobs.append(Job(test, []))
             after_name = True
         else:
             tests_dir = TESTS_PATH.relative_to_cwd()
-            error_code(f"{tests_dir / arg}.py not found!", RC.NOT_FOUND, sys_exit=True)
+            error_code(f"{tests_dir / arg}.py not found!", RC.USAGE, sys_exit=True)
     if in_args:
-        error_code("'[' unclosed!", sys_exit=True)
+        error_code("'[' unclosed!", RC.USAGE, sys_exit=True)
     return jobs
 
 
@@ -147,7 +147,7 @@ def select_jobs(args: List[str]) -> List[Job] | NoReturn:
 
     if args[0] == "--all":
         if len(args) != 1:
-            error_code("--all takes no other arguments!", sys_exit=True)
+            error_code("--all takes no other arguments!", RC.USAGE, sys_exit=True)
         return [Job(test, ["--all"] if test.all_arg else []) for test in TESTS]
 
     if args[0] in ("-h", "--help"):

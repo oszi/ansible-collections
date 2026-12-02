@@ -177,14 +177,16 @@ class TestSelection(TempProjectTestCase):
         self.assertEqual(given_roles(["oszi.general"]), GENERAL_ROLES)  # Without the private role.
         self.assertEqual(given_roles([]), set())
         for fqcn in ("oszi.general.missing", "oszi.general.base.x", "oszi.missing", "oszi", "oszi.general.app-x"):
-            with self.subTest(fqcn=fqcn), self.assertRaises(SystemExit):
+            with self.subTest(fqcn=fqcn), self.assertRaises(SystemExit) as cm:
                 given_roles([fqcn])
+            self.assertEqual(cm.exception.code, RC.USAGE)
 
     def test_select_given_roles(self):
         self.assertEqual(self.select_roles("oszi.general.base"), {"oszi.general.base"})  # No dependents.
         self.assertEqual(self.select_roles(select_all=True), ALL_ROLES)
-        with self.assertRaises(SystemExit):
+        with self.assertRaises(SystemExit) as cm:
             self.select_roles("oszi.general.base", select_all=True)
+        self.assertEqual(cm.exception.code, RC.USAGE)
 
     def test_select_changed_roles(self):
         with self.assertRaises(SystemExit):
@@ -286,6 +288,6 @@ class TestSelection(TempProjectTestCase):
         for option in ("--workers=2", "--parallel"):
             with self.subTest(option=option):
                 rc, build, molecule = self.main("oszi.general.base", "--", "test", option)
-                self.assertEqual(rc, RC.ERROR)
+                self.assertEqual(rc, RC.USAGE)
                 build.assert_not_called()
                 molecule.assert_not_called()

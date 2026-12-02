@@ -102,7 +102,7 @@ def select_paths(app_args_paths: List[ProjectPath], app_args_all: bool) -> List[
     if selection.items:
         for path in selection.items:
             if not path.collection_dir:
-                error_code(f"{path} is not in a collection of {NAMESPACE_PATH}!", sys_exit=True)
+                error_code(f"{path} is not in a collection of {NAMESPACE_PATH}!", RC.USAGE, sys_exit=True)
         return selection.items
 
     if not selection.everything:

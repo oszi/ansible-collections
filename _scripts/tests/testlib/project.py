@@ -8,7 +8,7 @@ from fnmatch import fnmatchcase
 from pathlib import Path, PurePath
 from typing import Generic, Iterable, List, NoReturn, Optional, Sequence, Tuple, TypeVar
 
-from .console import print_debug, print_hint
+from .console import RC, print_debug, print_hint
 from .runner import error_code, run_shell_get_lines
 from .project_layout import ProjectPath
 
@@ -159,7 +159,7 @@ def match_paths(paths: Iterable[Path], patterns: Iterable[str]) -> List[Path]:
 
 def select_given(given: List[T], select_all: bool, noun: str = "path") -> Selection[T] | NoReturn:
     if select_all and given:
-        error_code(f"--all cannot be combined with {noun}s.", sys_exit=True)
+        error_code(f"--all cannot be combined with {noun}s.", RC.USAGE, sys_exit=True)
     if select_all:
         print_hint("Selected everything from the command line.")
         return Selection.all()

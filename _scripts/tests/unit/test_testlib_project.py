@@ -10,6 +10,7 @@ from testlib import (
     SHELL_INTERPRETERS,
     SHELL_PATHSPECS,
     ProjectPath,
+    RC,
     Selection,
     chdir_project,
     git_ls_files_with_interpreters,
@@ -177,8 +178,9 @@ class TestSelectGiven(TempProjectTestCase):
         for given in (["oszi.utils", "oszi.general"], [ProjectPath("b"), ProjectPath("a")]):
             with self.subTest(given=given):
                 self.assertEqual(select_given(given, False, "item"), Selection(given))  # Order kept.
-                with self.assertRaises(SystemExit):
+                with self.assertRaises(SystemExit) as cm:
                     select_given(given, True, "item")
+                self.assertEqual(cm.exception.code, RC.USAGE)
         self.assertEqual(select_given([], True, "item"), Selection.all())
         self.assertEqual(select_given([], False, "item"), Selection())  # Nothing given, not everything.
 

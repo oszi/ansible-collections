@@ -185,7 +185,7 @@ def _given_roles(fqcns: Iterable[str]) -> Set[str] | NoReturn:
             roles.update(name for name in available_roles if name.startswith(f"{fqcn}."))
             continue
         if fqcn not in available_roles:
-            error_code(f"Unknown FQCN: {fqcn}", sys_exit=True)
+            error_code(f"Unknown FQCN: {fqcn}", RC.USAGE, sys_exit=True)
         roles.add(fqcn)
     return roles
 
@@ -320,7 +320,7 @@ def main() -> None:
 
     if any(arg.startswith(("--workers", "--parallel")) for arg in molecule_args):
         print_hint("Use molecule.py --workers N")
-        error_code("molecule's --workers/--parallel are not supported!", sys_exit=True)
+        error_code("molecule's --workers/--parallel are not supported!", RC.USAGE, sys_exit=True)
 
     chdir_project()
     roles = select_roles(app_args.fqcns, app_args.all, app_args.ignore_framework)

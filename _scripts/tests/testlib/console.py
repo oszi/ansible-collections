@@ -140,6 +140,7 @@ class OutputMode(StrEnum):
 class RC:
     OK = 0
     ERROR = 1
+    USAGE = 2
     TIMEOUT = 124
     NOT_FOUND = 127
     SIGNAL_BASE = 128

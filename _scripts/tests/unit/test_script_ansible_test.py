@@ -83,8 +83,9 @@ class TestSelectionAndMain(TempProjectTestCase):
         self.assertEqual(self.select_paths(str(GENERAL), f"{UTILS}/x"), [GENERAL, UTILS / "x"])
         self.assertEqual(self.select_paths(select_all=True), [GENERAL, UTILS])
         for path in ("README.md", "ansible_collections/oszi/unknown/x"):
-            with self.subTest(path=path), self.assertRaises(SystemExit):
+            with self.subTest(path=path), self.assertRaises(SystemExit) as cm:
                 self.select_paths(GENERAL, path)
+            self.assertEqual(cm.exception.code, RC.USAGE)
 
     def test_select_changed_paths(self):
         self.assertEqual(self.select_paths(), [GENERAL, UTILS])  # No release tag.
