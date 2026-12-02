@@ -207,9 +207,11 @@ class TestSelection(TempProjectTestCase):
         ):
             with self.subTest(path=path):
                 self.write(path, "changed")
-                self.assertEqual(self.select_roles(), ALL_ROLES)  # Framework changes.
-                self.assertEqual(self.select_roles(ignore_framework=True), {"oszi.utils.util"})
-                self.discard(path)
+                try:
+                    self.assertEqual(self.select_roles(), ALL_ROLES)  # Framework changes.
+                    self.assertEqual(self.select_roles(ignore_framework=True), {"oszi.utils.util"})
+                finally:
+                    self.discard(path)
 
     def test_select_scenarios(self):
         roles = {"oszi.general.base", "oszi.general.lone", "oszi.general.tool", "oszi.utils.util"}
@@ -241,7 +243,25 @@ class TestSelection(TempProjectTestCase):
     def test_main_build(self):
         rc, build, molecule = self.main("oszi.general.base", build_rc=RC.ERROR)
         self.assertEqual(rc, RC.ERROR)
-        build.assert_called_once()
+        build.assert_called_once_with(
+            ["ansible-playbook", "-i", "localhost,"],
+            ["oszi.utils.molecule.build"],
+            "oszi.utils.molecule.build",
+            env=mock.ANY,
+            output=OutputMode.LIVE_QUIET,
+        )
+        expected_env = {
+            "ANSIBLE_ASK_PASS": "False",
+            "ANSIBLE_ASK_VAULT_PASS": "False",
+            "ANSIBLE_BECOME_ASK_PASS": "False",
+            "ANSIBLE_BECOME": "False",
+            "ANSIBLE_DEPRECATION_WARNINGS": "False",
+            "ANSIBLE_PIPELINING": "True",
+            "ANSIBLE_PYTHON_INTERPRETER": "auto_silent",
+            "ANSIBLE_VERBOSITY": "0",
+        }
+        env = build.call_args.kwargs["env"]
+        self.assertEqual({key: env.get(key) for key in expected_env}, expected_env)
         molecule.assert_not_called()  # Stops after a failed build.
 
         for molecule_args, built in ((["converge"], True), (["-e", "env.yml", "test"], True), (["destroy"], False)):

@@ -52,7 +52,7 @@ class Phase:
 
     @property
     def targets(self) -> List[Dict[str, Any]]:
-        return [{"args": [job.test.path, *job.args], "subject": job.test.name} for job in self.jobs]
+        return [{"args": [job.test.path, *job.args], "subject": str(job.test.path)} for job in self.jobs]
 
     @property
     def subject(self) -> str:

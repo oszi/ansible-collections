@@ -28,16 +28,18 @@ class TestRunner(unittest.TestCase):
             self.script.TestSpec("molecule", all_arg=True, opt_in=True, exclusive=True),
         )
 
-    def main(self, *argv: str, rcs: Tuple[int, ...] = ()) -> Tuple[int, List[Dict[str, Any]], List[str], str]:
-        """The exit code, the calls (targets and kwargs) of the stubbed runs returning their code in rcs, stdout lines and stderr."""
+    def main(
+        self, *argv: str, rcs: Tuple[int, ...] = (), failures: Tuple[Tuple[str, ...], ...] = ()
+    ) -> Tuple[int, List[Dict[str, Any]], List[str], str]:
+        """Exit code, recorded calls, stdout lines and stderr; rcs and failures supply each phase's results."""
         calls = []
 
         def run(cmd, targets, subject=None, failed=None, **kwargs):
+            index = len(calls)
             calls.append({"cmd": cmd, "targets": targets, "subject": subject, **kwargs})
-            rc = rcs[len(calls) - 1] if len(calls) <= len(rcs) else RC.OK
-            if rc != RC.OK and failed is not None:  # Every target of a failed call, like the real runner would.
-                failed.extend(target["subject"] for target in targets)
-            return rc
+            if failed is not None and index < len(failures):
+                failed.extend(failures[index])
+            return rcs[index] if index < len(rcs) else RC.OK
 
         with (
             captured() as (stdout, stderr),
@@ -81,8 +83,9 @@ class TestRunner(unittest.TestCase):
         _, calls, _, _ = self.main("python", "[", "--units", "]")
         self.assertEqual(calls[0]["cmd"], [sys.executable])
         tests_dir = TESTS_PATH.relative_to_cwd()  # Test paths are relative to the current directory, like the subject.
+        script_path = tests_dir / "python.py"
         self.assertEqual(calls[0]["subject"], f"{tests_dir} python")
-        self.assertEqual(calls[0]["targets"], [{"args": [tests_dir / "python.py", "--units"], "subject": "python"}])
+        self.assertEqual(calls[0]["targets"], [{"args": [script_path, "--units"], "subject": str(script_path)}])
 
     def test_workers(self):
         for argv, workers, buffered in (
@@ -140,13 +143,24 @@ class TestRunner(unittest.TestCase):
         self.assertEqual((rc, len(phases)), (130, 1))
 
     def test_failed_summary(self):
+        tests_dir = TESTS_PATH.relative_to_cwd()
+        python_path = str(tests_dir / "python.py")
+        lint_path = str(tests_dir / "ansible-lint.py")
+        molecule_path = str(tests_dir / "molecule.py")
         # Failed tests of every phase are listed at the end, also when a phase was interrupted or skipped.
-        self.assertIn("tests failed: ansible-lint python molecule\n", self.main("--all", rcs=(3, 4))[3])
-        self.assertIn("tests failed: molecule\n", self.main("--all", rcs=(0, 3))[3])
-        self.assertIn("tests failed: ansible-lint python\n", self.main("--all", rcs=(130, 3))[3])
+        for rcs, failures, expected in (
+            ((3, 4), ((python_path,), (molecule_path,)), f"{python_path} {molecule_path}"),
+            ((3, 0), ((python_path, lint_path), ()), f"{python_path} {lint_path}"),  # Completion order.
+            ((0, 3), ((), (molecule_path,)), molecule_path),
+            ((130, 3), ((python_path,), (molecule_path,)), python_path),  # Second phase never runs.
+        ):
+            with self.subTest(rcs=rcs, failures=failures):
+                _, _, _, stderr = self.main("--all", rcs=rcs, failures=failures)
+                summaries = [line for line in stderr.splitlines() if line.startswith("tests failed:")]
+                self.assertEqual(summaries, [f"tests failed: {expected}"])
         self.assertNotIn("tests failed", self.main("--all")[3])
         # A single test reports itself.
-        self.assertNotIn("tests failed", self.main("python", rcs=(1,))[3])
+        self.assertNotIn("tests failed", self.main("python", rcs=(1,), failures=((python_path,),))[3])
 
     def test_registry(self):
         names = [test.name for test in self.script.TESTS]

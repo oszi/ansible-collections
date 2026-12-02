@@ -5,6 +5,7 @@ import sys
 import unittest
 
 from argparse import Namespace
+from copy import deepcopy
 from tempfile import TemporaryDirectory
 from unittest import mock
 
@@ -56,13 +57,16 @@ class TestSelection(TempProjectTestCase):
         self.write(f"{GENERAL}/roles/x/tasks/other.yml", "- ansible.builtin.debug: {}\n")
         self.write(f"{GENERAL}/playbooks/p.yml", "- hosts: all\n  tasks: []\n")
         self.write(f"{OTHER}/roles/y/tasks/main.yml", "- ansible.builtin.debug: {}\n")
+        # Parse once per fixture: ansible-lint mutates its cached configuration during parsing.
+        self.lint_options = self.script._lint_options([])  # pylint: disable=protected-access
 
     def select_paths(self, *paths: str, select_all: bool = False):
-        return self.script.select_paths([ProjectPath(path) for path in paths], select_all, [])
+        with mock.patch.object(self.script, "_lint_options", return_value=deepcopy(self.lint_options)):
+            return self.script.select_paths([ProjectPath(path) for path in paths], select_all, [])
 
     def test_changed_lint_paths(self):
         changed_lint_paths = self.script._changed_lint_paths  # pylint: disable=protected-access
-        options = self.script._lint_options([])  # pylint: disable=protected-access
+        options = deepcopy(self.lint_options)
         role_x = ProjectPath(f"{GENERAL}/roles/x")
         for path, expected in {
             f"{GENERAL}/roles/x/tasks/main.yml": [role_x],
@@ -95,9 +99,6 @@ class TestSelection(TempProjectTestCase):
         (self.tmp / GENERAL / "playbooks/p.yml").unlink()
         self.assertEqual(self.select_paths(), Selection())  # Excluded and deleted paths only, not everything.
 
-    # Assert discovery-dependent selections before any further get_config call of the project in the process:
-    # ansible-lint 26.8 caches the parsed configuration file by path and merge_config pops its lists,
-    # so later calls lose exclude_paths. The script itself reads the configuration once per process.
     def test_select_changed_paths(self):
         self.release()
         self.write(f"{GENERAL}/roles/x/tasks/main.yml", "- ansible.builtin.debug: {msg: x}\n")
@@ -108,8 +109,11 @@ class TestSelection(TempProjectTestCase):
             with self.subTest(path=path):
                 content = (self.tmp / path).read_text(encoding="utf-8") if (self.tmp / path).exists() else ""
                 self.write(path, content + "\n")  # Keeps the configuration valid.
-                self.assertEqual(self.select_paths(), Selection.all())  # Framework changes.
-                self.discard(path)
+                try:
+                    self.assertEqual(self.select_paths(), Selection.all())  # Framework changes.
+                finally:
+                    self.discard(path)
+                self.assertEqual(self.select_paths(), Selection([ProjectPath(f"{GENERAL}/roles/x")]))
 
 
 class TestMain(TempProjectTestCase):

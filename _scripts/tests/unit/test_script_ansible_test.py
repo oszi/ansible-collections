@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Tuple
 from unittest import mock
 
-from testlib import NAMESPACE_PATH, RC, ProjectPath
+from testlib import NAMESPACE_PATH, RC, OutputMode, ProjectPath
 
 from .fixtures import TempProjectTestCase, load_script
 
@@ -98,8 +98,10 @@ class TestSelectionAndMain(TempProjectTestCase):
         for path in ("requirements.txt", "_scripts/tests/ansible-test.py"):
             with self.subTest(path=path):
                 self.write(path, "changed")
-                self.assertEqual(self.select_paths(), [GENERAL, UTILS])  # Framework changes.
-                self.discard(path)
+                try:
+                    self.assertEqual(self.select_paths(), [GENERAL, UTILS])  # Framework changes.
+                finally:
+                    self.discard(path)
 
     def test_select_nothing_changed(self):
         self.release()
@@ -123,15 +125,31 @@ class TestSelectionAndMain(TempProjectTestCase):
     def test_main_default_suites(self):
         rc, prepare, ansible_test = self.main(str(GENERAL), str(UTILS))
         self.assertEqual(rc, RC.OK)
-        prepare.assert_called_once()
-        ansible_test.assert_called_once()
-        jobs = [(job["args"], job["cwd"]) for job in ansible_test.call_args.args[1]]
-        self.assertEqual(
-            jobs,
+        prepare.assert_called_once_with(
+            ["ansible-test", "shell", "--docker=default", "--color=no", "--", "true"],
+            [],
+            "ansible-test prepare containers",
+            cwd=GENERAL,
+            output=OutputMode.ON_FAILURE_QUIET,
+        )
+        ansible_test.assert_called_once_with(
+            ["ansible-test"],
             [
-                (["sanity", *self.script.ANSIBLE_TEST_ARGS], GENERAL),
-                (["sanity", *self.script.ANSIBLE_TEST_ARGS], UTILS),
-                (["units", *self.script.ANSIBLE_TEST_ARGS], UTILS),
+                {
+                    "args": ["sanity", "--docker=default", "--color=no"],
+                    "cwd": GENERAL,
+                    "subject": "ansible-test sanity: oszi.general",
+                },
+                {
+                    "args": ["sanity", "--docker=default", "--color=no"],
+                    "cwd": UTILS,
+                    "subject": "ansible-test sanity: oszi.utils",
+                },
+                {
+                    "args": ["units", "--docker=default", "--color=no"],
+                    "cwd": UTILS,
+                    "subject": "ansible-test units: oszi.utils",
+                },
             ],
         )
 
@@ -140,7 +158,7 @@ class TestSelectionAndMain(TempProjectTestCase):
         self.assertEqual(rc, RC.OK)
         self.assertEqual(prepare.call_args.kwargs["cwd"], UTILS)
         jobs = [(job["args"], job["cwd"]) for job in ansible_test.call_args.args[1]]
-        self.assertEqual(jobs, [(["units", *self.script.ANSIBLE_TEST_ARGS], UTILS)])
+        self.assertEqual(jobs, [(["units", "--docker=default", "--color=no"], UTILS)])
 
         rc, prepare, ansible_test = self.main(str(GENERAL), prepare_rc=3)
         self.assertEqual(rc, 3)

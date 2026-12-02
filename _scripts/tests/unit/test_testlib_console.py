@@ -34,17 +34,43 @@ class TestRC(unittest.TestCase):
 
 
 class TestOutputMode(unittest.TestCase):
-    def test_properties(self):
-        for mode in OutputMode:
+    def test_reporting(self):
+        # Status, command, failure reporting.
+        cases = {
+            OutputMode.LIVE_PRINT_STATUS: (True, True, True),
+            OutputMode.LIVE_PRINT_COMMAND: (False, True, False),
+            OutputMode.LIVE_QUIET: (False, False, True),
+            OutputMode.BUFFERED_PRINT_STATUS: (True, True, True),
+            OutputMode.BUFFERED_PRINT_COMMAND: (False, True, False),
+            OutputMode.BUFFERED_QUIET: (False, False, True),
+            OutputMode.ON_FAILURE_PRINT_STATUS: (True, True, True),
+            OutputMode.ON_FAILURE_QUIET: (False, False, True),
+            OutputMode.DISCARD: (False, False, True),
+        }
+        self.assertEqual(set(cases), set(OutputMode))
+        for mode, expected in cases.items():
             with self.subTest(mode=mode):
-                self.assertEqual(mode.prints_command, mode.prints_status or mode.name.endswith("_PRINT_COMMAND"))
-                self.assertEqual(mode.prints_failures, mode.prints_status or not mode.prints_command)
-                self.assertEqual(mode.is_buffered, mode.name.startswith(("BUFFERED_", "ON_FAILURE_")))
-                self.assertEqual(mode.stdin, sp.DEVNULL if mode.is_buffered else None)
-                self.assertEqual(mode.stderr, sp.STDOUT if mode.stdout is not None else None)
-        self.assertEqual(OutputMode.DISCARD.stdout, sp.DEVNULL)
-        self.assertEqual(OutputMode.BUFFERED_PRINT_COMMAND.stdout, sp.PIPE)
-        self.assertEqual(OutputMode.LIVE_PRINT_COMMAND.stdargs, {"stdout": None, "stderr": None, "stdin": None})
+                self.assertEqual((mode.prints_status, mode.prints_command, mode.prints_failures), expected)
+
+    def test_streams(self):
+        # Buffered, on-failure, stdout, stderr, stdin.
+        cases = {
+            OutputMode.LIVE_PRINT_STATUS: (False, False, None, None, None),
+            OutputMode.LIVE_PRINT_COMMAND: (False, False, None, None, None),
+            OutputMode.LIVE_QUIET: (False, False, None, None, None),
+            OutputMode.BUFFERED_PRINT_STATUS: (True, False, sp.PIPE, sp.STDOUT, sp.DEVNULL),
+            OutputMode.BUFFERED_PRINT_COMMAND: (True, False, sp.PIPE, sp.STDOUT, sp.DEVNULL),
+            OutputMode.BUFFERED_QUIET: (True, False, sp.PIPE, sp.STDOUT, sp.DEVNULL),
+            OutputMode.ON_FAILURE_PRINT_STATUS: (True, True, sp.PIPE, sp.STDOUT, sp.DEVNULL),
+            OutputMode.ON_FAILURE_QUIET: (True, True, sp.PIPE, sp.STDOUT, sp.DEVNULL),
+            OutputMode.DISCARD: (False, False, sp.DEVNULL, sp.STDOUT, None),
+        }
+        self.assertEqual(set(cases), set(OutputMode))
+        for mode, (buffered, on_failure, stdout, stderr, stdin) in cases.items():
+            with self.subTest(mode=mode):
+                self.assertEqual((mode.is_buffered, mode.is_on_failure), (buffered, on_failure))
+                self.assertEqual((mode.stdout, mode.stderr, mode.stdin), (stdout, stderr, stdin))
+                self.assertEqual(mode.stdargs, {"stdout": stdout, "stderr": stderr, "stdin": stdin})
 
 
 class TestConsole(unittest.TestCase):

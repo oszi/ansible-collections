@@ -67,8 +67,10 @@ class TestAnsibleVaultMain(TempProjectTestCase):
         }.items():
             with self.subTest(path=path):
                 self.write(path, content)
-                self.assertEqual(self.main(), (RC.ERROR, [path]))
-                self.discard(path)
+                try:
+                    self.assertEqual(self.main(), (RC.ERROR, [path]))
+                finally:
+                    self.discard(path)
 
         (self.tmp / "host_vars/h/vault.yml").unlink()
         self.assertEqual(self.main(), (RC.OK, []))  # Deleted tracked files are not read.

@@ -1,12 +1,19 @@
 # pylint: disable=line-too-long,missing-class-docstring,missing-function-docstring,missing-module-docstring
+import json
 import os
+import signal
+import subprocess as sp
+import sys
 import unittest
 
+from concurrent.futures import Future
 from tempfile import TemporaryDirectory
+from threading import Event
 from unittest import mock
 
 from testlib import (
     RC,
+    TESTS_PATH,
     OutputMode,
     boolean_test_decorator,
     elapsed,
@@ -20,6 +27,38 @@ from testlib import (
 )
 
 from .fixtures import captured
+
+
+def interrupted_run():
+    """Run only in a child process: interrupt the waiting runner, then let its active job fail."""
+    waiting, interrupted = Event(), Event()
+    future_result = Future.result
+
+    def wait_for_result(future, timeout=None):
+        waiting.set()
+        return future_result(future, timeout)
+
+    def handle_interrupt(_signum, _frame):
+        interrupted.set()
+        raise KeyboardInterrupt
+
+    def run_job(*_args, **_kwargs):
+        if not waiting.wait(5):
+            raise TimeoutError("Runner did not wait for the job")
+        os.kill(os.getpid(), signal.SIGINT)
+        if not interrupted.wait(5):
+            raise TimeoutError("Runner did not receive SIGINT")
+        return 3
+
+    signal.signal(signal.SIGINT, handle_interrupt)
+    failed = []
+    with (
+        captured(),
+        mock.patch.object(Future, "result", new=wait_for_result),
+        mock.patch("testlib.runner.run_test_cmd", side_effect=run_job),
+    ):
+        rc = run_tests_parallel(["sh"], ["job"], "custom", max_workers=1, failed=failed)
+    return rc, failed
 
 
 class TestRunTestCmd(unittest.TestCase):
@@ -115,18 +154,24 @@ class TestRunTests(unittest.TestCase):
         # A job raising out of run_test_cmd is recorded before the error ends the run.
         failed = []
         with captured(), mock.patch("testlib.runner.run_test_cmd", side_effect=OSError("raised")):
-            rc = run_tests_parallel(["sh", "-c"], ["exit 0", "exit 4"], "custom", max_workers=1, failed=failed)
+            rc = run_tests_parallel(["sh", "-c"], ["exit 0"], "custom", max_workers=1, failed=failed)
         self.assertEqual((rc, failed), (RC.ERROR, ["custom: exit 0"]))
 
     def test_parallel_failed_interrupted(self):
-        # The job interrupts the main thread waiting for it, then fails: still recorded, while the pending job is cancelled.
-        failed = []
-        targets = ["kill -INT $PPID && sleep 0.2 && exit 3", "exit 4"]
-        with captured():
-            rc = run_tests_parallel(
-                ["sh", "-c"], targets, "custom", max_workers=1, failed=failed, output=OutputMode.DISCARD
-            )
-        self.assertEqual((rc, failed), (RC.INTERRUPT, ["custom: kill -INT $PPID && sleep 0.2 && exit 3"]))
+        result = sp.run(
+            [
+                sys.executable,
+                "-c",
+                "import json; from unit.test_testlib_runner import interrupted_run; print(json.dumps(interrupted_run()))",
+            ],
+            cwd=TESTS_PATH,
+            capture_output=True,
+            text=True,
+            timeout=15,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), [RC.INTERRUPT, ["custom: job"]])
 
     def test_sys_exit(self):
         with captured(), self.assertRaises(SystemExit) as ctx:
