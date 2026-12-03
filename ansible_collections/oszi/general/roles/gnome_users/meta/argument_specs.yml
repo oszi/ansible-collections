@@ -42,6 +42,8 @@ argument_specs:
           - Each value is a dict with binding, command, and name options
           - String values must be quoted like "'myvalue'" due to GVariant syntax
           - Do not set custom keybindings in gnome_users_dconf_vars directly
+          - Entries are numbered by position; shortcuts removed from the list are not pruned from dconf,
+            and an empty list leaves previously configured shortcuts untouched
         type: list
         elements: dict
         required: false
@@ -72,7 +74,8 @@ argument_specs:
         description:
           - Dictionary of dconf settings to apply for each user
           - Keys are dconf paths, values are dconf values in GVariant format
-          - String values must be quoted like "'myvalue'" due to GVariant syntax
+          - String values must be quoted like "'myvalue'" due to GVariant syntax, booleans may be YAML booleans
+          - Keys without a GSettings schema are written but ignored by GNOME
           - Defaults to gnome_users_dconf_vars_default, combine with dictionaries from the inventory
         type: dict
         required: false
@@ -80,6 +83,7 @@ argument_specs:
       gnome_users_dconf_vars_default:
         description:
           - Default dconf configuration including GNOME keyboard shortcuts, themes, and various preferences
+          - The USB protection settings need USBGuard, installed by O(oszi.general.gnome#role:main:gnome_usbguard_enabled)
           - Avoid directly using this variable, use gnome_users_dconf_vars
         type: dict
         required: false

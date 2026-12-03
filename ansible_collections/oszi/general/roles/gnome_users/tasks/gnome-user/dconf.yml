@@ -2,7 +2,7 @@
 - name: "Set dconf settings for user:{{ gnome_users_item }}"
   community.general.dconf:
     key: "{{ item.key }}"
-    value: "{{ item.value | string }}"
+    value: "{{ item.value }}"
     state: "present"
   with_dict: "{{ gnome_users_dconf_vars }}"
 

@@ -15,13 +15,10 @@ gnome_users_screenshots_path: ""
 # Restore Screenshots and Screencasts directories if they are symlinks?
 gnome_users_screenshots_restore: false
 
-# Keep in mind that the dconf CLI tool, which this module wraps around, utilizes an unusual syntax
-# for the values (GVariant). For example, if you wanted to provide a string value, the correct syntax
-# would be value="'myvalue'" - with single quotes as part of the Ansible parameter value.
-
-# When using loops in combination with a value like [('xkb', 'us'), ('xkb', 'hu')],
-# you need to be aware of possible type conversions. Applying a filter "{{ item.value | string }}"
-# to the parameter variable can avoid potential conversion problems.
+# Dconf values use the GVariant text format: strings are quoted like "'myvalue'", numbers of a typed key
+# carry the type like "uint32 30", empty arrays need the typed form "@as []", and lists may be YAML lists
+# or GVariant text like "[('xkb', 'us'), ('xkb', 'hu')]". Booleans work as YAML booleans or as "true"/"false".
+# The dconf module writes any key, so keys that no schema defines are silently ignored by GNOME.
 
 # Friendly format for setting custom keyboard shortcuts:
 # List of dicts with binding, command and name attributes in GVariant string format.
@@ -94,7 +91,6 @@ gnome_users_dconf_vars_default:
 
   /org/gnome/desktop/wm/preferences/action-middle-click-titlebar: "'lower'"
   /org/gnome/desktop/wm/preferences/button-layout: "':minimize,close'"
-  /org/gnome/desktop/wm/preferences/theme: "'Adwaita'"
 
   /org/gnome/desktop/interface/gtk-theme: "'{{ 'Yaru-dark' if ansible_facts.distribution == 'Ubuntu' else 'Adwaita' }}'"
   /org/gnome/desktop/interface/icon-theme: "'{{ 'Yaru' if ansible_facts.distribution == 'Ubuntu' else 'Adwaita' }}'"
@@ -108,7 +104,7 @@ gnome_users_dconf_vars_default:
   /org/gnome/desktop/interface/color-scheme: "'prefer-dark'"
   /org/gnome/desktop/interface/document-font-name: "'Liberation Serif 11'"
   /org/gnome/desktop/interface/enable-hot-corners: "true"
-  /org/gnome/desktop/interface/font-aliasing: "'rgba'"
+  /org/gnome/desktop/interface/font-antialiasing: "'rgba'"
   /org/gnome/desktop/interface/font-hinting: "'slight'"
   /org/gnome/desktop/interface/font-name: "'Cantarell 11'"
   /org/gnome/desktop/interface/monospace-font-name: "'Liberation Mono 11'"
@@ -127,7 +123,8 @@ gnome_users_dconf_vars_default:
   /org/gnome/nautilus/preferences/fts-enabled: "false"
   /org/gnome/nautilus/preferences/show-create-link: "true"
   /org/gnome/nautilus/preferences/show-delete-permanently: "true"
-  /org/gnome/nautilus/preferences/sort-directories-first: "true"
+  /org/gtk/gtk4/settings/file-chooser/sort-directories-first: "true"  # Nautilus and GTK4 file choosers.
+  /org/gtk/settings/file-chooser/sort-directories-first: "true"  # GTK3 file choosers.
 
   /org/gnome/desktop/privacy/old-files-age: "uint32 30"
   /org/gnome/desktop/privacy/recent-files-max-age: "30"
@@ -136,6 +133,7 @@ gnome_users_dconf_vars_default:
   /org/gnome/desktop/privacy/remove-old-trash-files: "true"
   /org/gnome/desktop/privacy/report-technical-problems: "false"
   /org/gnome/desktop/privacy/send-software-usage-stats: "false"
+  # Block new USB devices while the screen is locked; needs USBGuard, installed by oszi.general.gnome.
   /org/gnome/desktop/privacy/usb-protection-level: "'lockscreen'"
   /org/gnome/desktop/privacy/usb-protection: "true"
 
@@ -147,12 +145,13 @@ gnome_users_dconf_vars_default:
   /org/gnome/desktop/search-providers/disable-external: "true"
   /org/gnome/desktop/thumbnailers/disable-all: "{{ (ansible_facts.virtualization_role != 'guest') | lower }}"
 
-  /org/gnome/desktop/media-handling/autorun-x-content-ignore: "@as []"
-  /org/gnome/desktop/media-handling/autorun-x-content-open-folder: "@as []"
-  /org/gnome/desktop/media-handling/autorun-x-content-start-app: "@as []"
+  # Never autorun or prompt for inserted media, do not open mounted media in Nautilus; automount stays enabled.
+  /org/gnome/desktop/media-handling/autorun-never: "true"
+  /org/gnome/desktop/media-handling/automount-open: "false"
 
   /org/gnome/settings-daemon/plugins/power/idle-dim: "false"
   /org/gnome/settings-daemon/plugins/power/power-button-action: "'nothing'"
+  /org/gnome/settings-daemon/plugins/power/power-saver-profile-on-low-battery: "true"
   /org/gnome/settings-daemon/plugins/power/sleep-inactive-ac-type: "'nothing'"
   /org/gnome/settings-daemon/plugins/power/sleep-inactive-battery-type: "'nothing'"
 
@@ -174,7 +173,6 @@ gnome_users_dconf_vars_default:
   /org/gnome/desktop/wm/keybindings/show-desktop: "@as []"
   /org/gnome/mutter/keybindings/switch-monitor: ['XF86Display']
   /org/gnome/settings-daemon/plugins/media-keys/rotate-video-lock-static: "@as []"
-  /org/gnome/settings-daemon/plugins/media-keys/screencast: "@as []"
   /org/gnome/settings-daemon/plugins/media-keys/screenreader: "@as []"
   /org/gnome/shell/keybindings/focus-active-notification: "@as []"
   /org/gnome/shell/keybindings/shift-overview-down: "@as []"
