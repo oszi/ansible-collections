@@ -4,7 +4,9 @@
 # files with it; converge.yml reads the public key into molecule_ssh_public_key. The private key never leaves
 # the container. ansible_port is ignored by the podman connection but reaches the role through
 # oszi.utils.bootstrap, so sshd must end up on port 2222 despite the distributions' socket units.
-# Fedora adds the hybrid post-quantum ML-DSA host key (OpenSSH 10.6+), the others stay Ed25519-only.
+# The role default host keys apply: Ed25519 and RSA 4096 everywhere, plus the hybrid post-quantum ML-DSA host key
+# on Fedora (OpenSSH 10.6+). verify.yml also checks the certificate host key algorithms the role offers only with
+# a HostCertificate in ssh_server_config_extra.
 # Group_vars replace lists as a whole, so the host key dependent checks are built from _common and _distro parts.
 provisioner:
   inventory:
@@ -36,6 +38,8 @@ provisioner:
           - {path: /etc/ssh/sshd_config, mode: "0600", owner: root, group: root}
           - {path: /etc/ssh/ssh_host_ed25519_key, mode: "0600", owner: root}
           - {path: /etc/ssh/ssh_host_ed25519_key.pub, mode: "0644", owner: root}
+          - {path: /etc/ssh/ssh_host_rsa_4096_key, mode: "0600", owner: root}
+          - {path: /etc/ssh/ssh_host_rsa_4096_key.pub, mode: "0644", owner: root}
           # Seeded 0755 by prepare.yml; the role tightens it.
           - {path: /etc/ssh/authorized_keys.d, state: directory, mode: "0711", owner: root, group: root}
           # Root-owned, readable by the user's group, since sshd reads the file as the user.
@@ -55,6 +59,9 @@ provisioner:
           - {cmd: "grep -Fx 'AuthorizedKeysFile /etc/ssh/authorized_keys.d/%u' /etc/ssh/sshd_config"}
           - {cmd: "grep -Fx 'AllowUsers root tester intruder' /etc/ssh/sshd_config"}
           - {cmd: "grep -Fx 'HostKey /etc/ssh/ssh_host_ed25519_key' /etc/ssh/sshd_config"}
+          - {cmd: "grep -Fx 'HostKey /etc/ssh/ssh_host_rsa_4096_key' /etc/ssh/sshd_config"}
+          # The RSA key is generated with the bits from its filename.
+          - {cmd: "ssh-keygen -lf /etc/ssh/ssh_host_rsa_4096_key.pub | cut -d ' ' -f 1", stdout: "4096"}
           # The bogus extra line seeded by prepare.yml is gone, only the configured key remains.
           - {cmd: "grep -c '^ssh-ed25519 ' /etc/ssh/authorized_keys.d/tester", stdout: "1"}
           # Effective configuration as sshd -T reports it; keyword case differs between OpenSSH 10.0 and 10.5.
@@ -65,7 +72,7 @@ provisioner:
           - {cmd: "sshd -T | grep -Fxi 'requiredrsasize 3072'"}
           # Hardened crypto as the role renders it: post-quantum hybrid and strong DH key exchange, no Curve25519.
           - cmd: "sshd -T | grep -Fxi 'kexalgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com,\
-              diffie-hellman-group16-sha512,diffie-hellman-group18-sha512'"
+              diffie-hellman-group16-sha512'"
           - {cmd: "sshd -T | grep -Fxi 'ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com'"}
           - {cmd: "sshd -T | grep -Fxi 'macs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com'"}
           # Real logins through the running server with the generated client key.
@@ -83,10 +90,21 @@ provisioner:
             user: tester
           - cmd: "! {{ molecule_ssh_client }} -p 2222 -o KexAlgorithms=curve25519-sha256 tester@127.0.0.1 true"
             user: tester
+          - cmd: "! {{ molecule_ssh_client }} -p 2222 -o KexAlgorithms=diffie-hellman-group18-sha512 tester@127.0.0.1 true"
+            user: tester
           # The strong DH fallback for clients without post-quantum key exchange.
           - cmd: "{{ molecule_ssh_client }} -p 2222 -o KexAlgorithms=diffie-hellman-group16-sha512 tester@127.0.0.1 id -un"
             user: tester
             stdout: "tester"
+          # Either classical host key authenticates the server; RSA only with SHA-512, never with SHA-256.
+          - cmd: "{{ molecule_ssh_client }} -p 2222 -o HostKeyAlgorithms=ssh-ed25519 tester@127.0.0.1 id -un"
+            user: tester
+            stdout: "tester"
+          - cmd: "{{ molecule_ssh_client }} -p 2222 -o HostKeyAlgorithms=rsa-sha2-512 tester@127.0.0.1 id -un"
+            user: tester
+            stdout: "tester"
+          - cmd: "! {{ molecule_ssh_client }} -p 2222 -o HostKeyAlgorithms=rsa-sha2-256 tester@127.0.0.1 true"
+            user: tester
       redhat:
         # ssh-keygen for the client key in prepare; the role installs the clients too.
         molecule_prepare_packages: [openssh-clients]
@@ -94,30 +112,24 @@ provisioner:
           - {name: sshd.service, active: active, enabled: enabled}
           - {name: sshd.socket, active: inactive, enabled: disabled}
       fedora:
-        ssh_host_keys:
-          - /etc/ssh/ssh_host_ed25519_key
-          - /etc/ssh/ssh_host_mldsa44_ed25519_key
         molecule_verify_paths_distro:
           - {path: /etc/ssh/ssh_host_mldsa44_ed25519_key, mode: "0600", owner: root}
           - {path: /etc/ssh/ssh_host_mldsa44_ed25519_key.pub, mode: "0644", owner: root}
         molecule_verify_commands_distro:
           - {cmd: "grep -Fx 'HostKey /etc/ssh/ssh_host_mldsa44_ed25519_key' /etc/ssh/sshd_config"}
-          - {cmd: "grep -c '^HostKey ' /etc/ssh/sshd_config", stdout: "2"}
+          - {cmd: "grep -c '^HostKey ' /etc/ssh/sshd_config", stdout: "3"}
           # The generated key is of the ML-DSA type, not an Ed25519 key under the ML-DSA filename.
           - {cmd: "cut -d ' ' -f 1 /etc/ssh/ssh_host_mldsa44_ed25519_key.pub", stdout: "ssh-mldsa44-ed25519"}
-          - cmd: "sshd -T | grep -Fxi
-              'hostkeyalgorithms ssh-mldsa44-ed25519,ssh-mldsa44-ed25519-cert,ssh-ed25519,ssh-ed25519-cert-v01@openssh.com'"
-          # Both host keys are offered and either one authenticates the server.
+          # No certificate algorithms without a HostCertificate; see verify.yml.
+          - {cmd: "sshd -T | grep -Fxi 'hostkeyalgorithms ssh-mldsa44-ed25519,ssh-ed25519,rsa-sha2-512'"}
+          # All three host keys are offered and any one of them authenticates the server.
           - cmd: "ssh-keyscan -p 2222 -t ed25519,mldsa44-ed25519,rsa,ecdsa 127.0.0.1 2>/dev/null | grep -v '^#'
               | cut -d ' ' -f 2 | sort -u | paste -sd ,"
-            stdout: "ssh-ed25519,ssh-mldsa44-ed25519"
+            stdout: "ssh-ed25519,ssh-mldsa44-ed25519,ssh-rsa"
           # Fedora's crypto-policies lack ssh-mldsa44-ed25519 in the client PubkeyAcceptedAlgorithms, which also limits
           # the proposed HostKeyAlgorithms on Fedora, so the client re-adds the algorithm; see ssh-server-pq.
           - cmd: "{{ molecule_ssh_client }} -p 2222 -o PubkeyAcceptedAlgorithms=+ssh-mldsa44-ed25519
               -o HostKeyAlgorithms=ssh-mldsa44-ed25519 tester@127.0.0.1 id -un"
-            user: tester
-            stdout: "tester"
-          - cmd: "{{ molecule_ssh_client }} -p 2222 -o HostKeyAlgorithms=ssh-ed25519 tester@127.0.0.1 id -un"
             user: tester
             stdout: "tester"
       debian:
@@ -128,8 +140,10 @@ provisioner:
         # OpenSSH 10.0 (Debian 13) and 10.2 (Ubuntu 26.04) predate the ML-DSA host key type.
         molecule_verify_paths_distro: []
         molecule_verify_commands_distro:
-          - {cmd: "grep -c '^HostKey ' /etc/ssh/sshd_config", stdout: "1"}
-          - {cmd: "sshd -T | grep -Fxi 'hostkeyalgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com'"}
-          # Only the Ed25519 host key is offered.
-          - cmd: "ssh-keyscan -p 2222 -t ed25519,rsa,ecdsa 127.0.0.1 2>/dev/null | grep -v '^#' | cut -d ' ' -f 2 | sort -u"
-            stdout: "ssh-ed25519"
+          - {cmd: "grep -c '^HostKey ' /etc/ssh/sshd_config", stdout: "2"}
+          # No certificate algorithms without a HostCertificate; see verify.yml.
+          - {cmd: "sshd -T | grep -Fxi 'hostkeyalgorithms ssh-ed25519,rsa-sha2-512'"}
+          # The Ed25519 and RSA host keys are offered, never ECDSA.
+          - cmd: "ssh-keyscan -p 2222 -t ed25519,rsa,ecdsa 127.0.0.1 2>/dev/null | grep -v '^#'
+              | cut -d ' ' -f 2 | sort -u | paste -sd ,"
+            stdout: "ssh-ed25519,ssh-rsa"

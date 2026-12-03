@@ -56,7 +56,7 @@
             fail_msg: "Unexpected failure: {{ ansible_failed_task.name }}: {{ ansible_failed_result }}"
             quiet: true
 
-    # The role default lists the ML-DSA host key on Fedora, so the Ed25519-only key list is explicit.
+    # The role default adds the ML-DSA host key with post-quantum required, so the Ed25519-only key list is explicit.
     - name: Expect the hardened crypto assertion to fail with post-quantum required but no ML-DSA host key
       block:
         - name: Include the ssh role with ssh_harden_crypto_post_quantum_required and only an Ed25519 host key

@@ -40,10 +40,11 @@ ssh_harden_crypto: true
 ssh_harden_crypto_post_quantum_required: false
 
 # List of host keys (see ssh_host_key_regex); hardened crypto offers the algorithms of the listed key types:
-ssh_host_keys: "{{ ['/etc/ssh/ssh_host_ed25519_key']
-  + (['/etc/ssh/ssh_host_mldsa44_ed25519_key'] if ansible_facts.distribution == 'Fedora'
-  and ansible_facts.distribution_major_version | int >= 45 else []) }}"
-  # - /etc/ssh/ssh_host_rsa_4096_key
+ssh_host_keys: "{{ (['/etc/ssh/ssh_host_mldsa44_ed25519_key']
+  if (ansible_facts.distribution == 'Fedora' and ansible_facts.distribution_major_version | int >= 45)
+  or ssh_harden_crypto_post_quantum_required else [])
+  + (['/etc/ssh/ssh_host_ed25519_key', '/etc/ssh/ssh_host_rsa_4096_key']
+  if not ssh_harden_crypto_post_quantum_required else []) }}"
 
 # List of extra packages besides openssh-server:
 # Never uninstalled with ssh_server_disabled.

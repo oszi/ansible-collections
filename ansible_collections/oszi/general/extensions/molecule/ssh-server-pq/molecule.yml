@@ -53,7 +53,7 @@ provisioner:
           - {cmd: "sshd -T | grep -Fxi 'port 2222'"}
           - cmd: "sshd -T | grep -Fxi
               'kexalgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com'"
-          - {cmd: "sshd -T | grep -Fxi 'hostkeyalgorithms ssh-mldsa44-ed25519,ssh-mldsa44-ed25519-cert'"}
+          - {cmd: "sshd -T | grep -Fxi 'hostkeyalgorithms ssh-mldsa44-ed25519'"}
           - {cmd: "sshd -T | grep -i '^pubkeyacceptedalgorithms ' | grep -F 'ssh-ed25519,'"}
           # Real logins through the running server with the Ed25519 client key; the host key must be ML-DSA.
           - {cmd: "{{ molecule_ssh_client }} -p 2222 tester@127.0.0.1 id -un", user: tester, stdout: "tester"}
