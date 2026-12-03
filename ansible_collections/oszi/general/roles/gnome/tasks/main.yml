@@ -17,3 +17,7 @@
       ansible.builtin.package:
         name: "{{ gnome_blacklisted_packages }}"
         state: "absent"
+
+    - name: Include USBGuard tasks for the Gnome USB protection
+      ansible.builtin.include_tasks:
+        file: "usbguard-{{ gnome_usbguard_enabled | ternary('install', 'uninstall') }}.yml"

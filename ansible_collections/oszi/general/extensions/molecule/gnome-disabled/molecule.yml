@@ -1,0 +1,20 @@
+---
+# Molecule scenario for oszi.general.gnome with USBGuard disabled; shared settings come from ../config.yml.
+# Prepare installs the USBGuard packages and seeds the polkit rule, so the uninstall path has work to do.
+# The GNOME package lists are empty: the gnome scenario covers the full default set.
+provisioner:
+  inventory:
+    group_vars:
+      all:
+        gnome_usbguard_enabled: false
+        gnome_packages: []
+        gnome_blacklisted_packages: []
+        molecule_prepare_packages: "{{ molecule_verify_packages_absent }}"
+        molecule_prepare_seed_verify_absent: true
+        molecule_verify_packages:
+          absent: "{{ molecule_verify_packages_absent }}"
+        molecule_verify_packages_absent: [usbguard]
+        molecule_verify_paths:
+          - {path: /etc/polkit-1/rules.d/50-gnome-usb-protection.rules, state: absent}
+      fedora:
+        molecule_verify_packages_absent: [usbguard, usbguard-dbus]

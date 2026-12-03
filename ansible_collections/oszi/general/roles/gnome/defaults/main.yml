@@ -1,6 +1,10 @@
 ---
 # See also: roles/workstation/defaults/main/packages.yml
 
+# [Un]Install and configure USBGuard for the Gnome USB protection (see gnome_users_dconf_vars_default)?
+# Physical hosts only: VMs and containers are guests.
+gnome_usbguard_enabled: "{{ ansible_facts.virtualization_role != 'guest' }}"
+
 # Nested list of Gnome packages:
 gnome_packages:
   - "{{ [

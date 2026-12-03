@@ -1,0 +1,12 @@
+// Let the active local session control USBGuard for the GNOME USB protection:
+// gnome-settings-daemon toggles InsertedDevicePolicy, appends its temporary allow rule
+// and authorizes devices as the logged-in user. Upstream defaults require administrator
+// authentication for these actions.
+polkit.addRule(function (action, subject) {
+    if ((action.id == "org.usbguard1.setParameter" ||
+         action.id == "org.usbguard.Policy1.appendRule" ||
+         action.id == "org.usbguard.Devices1.applyDevicePolicy") &&
+        subject.active === true && subject.local === true) {
+        return polkit.Result.YES;
+    }
+});

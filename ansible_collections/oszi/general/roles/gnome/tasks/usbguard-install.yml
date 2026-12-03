@@ -1,0 +1,38 @@
+---
+- name: Ensure USBGuard packages are installed
+  ansible.builtin.package:
+    name: "{{ gnome_usbguard_packages }}"
+    state: "present"
+
+- name: Allow the active local session to control USBGuard
+  ansible.builtin.copy:
+    src: "etc/polkit-1/rules.d/50-gnome-usb-protection.rules"
+    dest: "/etc/polkit-1/rules.d/50-gnome-usb-protection.rules"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+
+# The distribution rule set is empty, so the daemon alone must allow every device: gnome-settings-daemon syncs its
+# temporary allow-all rule only once at session start, and InsertedDevicePolicy=block (set while the screen is
+# locked) ignores rules anyway. Otherwise devices enumerated after the daemon starts, at boot or on reconnect,
+# are blocked silently, keyboards and mice included.
+- name: Allow USB devices unless the GNOME USB protection blocks them
+  ansible.builtin.lineinfile:
+    dest: "/etc/usbguard/usbguard-daemon.conf"
+    line: "{{ item.key }}={{ item.value }}"
+    regexp: '^#?\s*{{ item.key }}='
+    state: "present"
+  loop:
+    - {key: "ImplicitPolicyTarget", value: "allow"}
+    - {key: "PresentDevicePolicy", value: "allow"}
+  notify: "Restart usbguard"
+
+- name: Ensure USBGuard services are started
+  when: "'container' not in ansible_facts.virtualization_tech_guest"
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    state: "started"
+    enabled: true
+  loop:
+    - "usbguard.service"
+    - "usbguard-dbus.service"

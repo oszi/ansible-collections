@@ -27,6 +27,7 @@ provisioner:
         flatpak_disabled: true
         snap_disabled: true
         chromium_policies_disabled: true
+        gnome_usbguard_enabled: false
         gnome_packages: []
         gnome_blacklisted_packages: []
         gnome_users: []

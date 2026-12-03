@@ -5,9 +5,23 @@ argument_specs:
     description:
       - Manages GNOME Shell packages and packaged extensions
       - Removes unwanted GNOME applications and games
+      - Installs and configures USBGuard for the GNOME USB protection
     author:
       - "David O. (oszi.dev)"
     options:
+      gnome_usbguard_enabled:
+        description:
+          - Whether to install and configure USBGuard for the GNOME USB protection, which blocks new USB devices
+            while the screen is locked, see O(oszi.general.gnome_users#role:main:gnome_users_dconf_vars_default)
+          - A polkit rule lets the active local session control USBGuard as gnome-settings-daemon does
+          - The daemon itself allows USB devices (ImplicitPolicyTarget=allow, PresentDevicePolicy=allow); blocking
+            happens only while a GNOME session has the screen locked, there is no protection without such a session
+          - When false, the USBGuard packages and the polkit rule are removed and USB controller defaults
+            left blocked by USBGuard are restored; already blocked devices may need reconnecting
+          - Defaults to true on physical hosts and false on guests, VMs and containers alike
+        type: bool
+        required: false
+
       gnome_packages:
         description:
           - Nested list of GNOME packages to install for workstations

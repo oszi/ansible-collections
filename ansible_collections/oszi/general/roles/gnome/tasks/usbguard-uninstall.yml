@@ -1,0 +1,40 @@
+---
+- name: Check for the installed USBGuard polkit rule
+  ansible.builtin.stat:
+    path: "/etc/polkit-1/rules.d/50-gnome-usb-protection.rules"
+    get_checksum: false
+    get_mime: false
+  register: _gnome_usbguard_polkit_result
+
+# Package scriptlets stop and disable the services; usbguard-daemon.conf is a package conffile.
+- name: Ensure USBGuard packages are NOT installed
+  ansible.builtin.package:
+    name: "{{ gnome_usbguard_packages }}"
+    state: "absent"
+  register: _gnome_usbguard_uninstall_result
+
+# USBGuard leaves authorized_default=0 on shutdown. Restore it after stopping the daemon, only when
+# removing USBGuard or its role configuration, so disabled runs on unrelated hosts leave USB policy alone.
+- name: Restore authorization of new USB devices
+  when: "(_gnome_usbguard_uninstall_result.changed or _gnome_usbguard_polkit_result.stat.exists)
+    and 'container' not in ansible_facts.virtualization_tech_guest"
+  ansible.builtin.shell:
+    cmd: |
+      set -euo pipefail
+      for path in /sys/bus/usb/devices/usb*/authorized_default; do
+        [ -e "$path" ] || continue
+        current=$(cat -- "$path")
+        if [ "$current" = "0" ]; then
+          echo 1 > "$path"
+          echo CHANGED
+        fi
+      done
+    executable: "/bin/bash"
+  register: _gnome_usbguard_restore_result
+  changed_when: "'CHANGED' in _gnome_usbguard_restore_result.stdout_lines"
+
+- name: Remove the USBGuard polkit rule of the Gnome USB protection
+  when: _gnome_usbguard_polkit_result.stat.exists
+  ansible.builtin.file:
+    path: "{{ _gnome_usbguard_polkit_result.stat.path }}"
+    state: "absent"
