@@ -8,6 +8,9 @@ python_distro_packages:
   - python3-jmespath
   - python3-netaddr
   - python3-psutil
+  - python3-pytest
+  - python3-pytest-mock
+  - python3-pytest-xdist
   - python3-requests
   - python3-yaml
 

@@ -76,6 +76,7 @@ toolbox_packages_pt_default:
   - atop
   - autoconf
   - automake
+  - b3sum
   - binwalk
   - blktrace
   - borgbackup
