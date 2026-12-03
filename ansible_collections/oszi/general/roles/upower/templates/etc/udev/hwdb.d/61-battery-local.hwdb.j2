@@ -1,0 +1,6 @@
+# {{ ansible_managed }}
+# Overrides CHARGE_LIMIT of 60-upower-battery.hwdb for every battery. UPower applies it when the charge
+# limit is enabled (Gnome Settings > Power > Preserve Battery Health): start,end thresholds in percent.
+
+battery:*:*:dmi:*
+ CHARGE_LIMIT={{ upower_charge_start_threshold | int }},{{ upower_charge_end_threshold | int }}

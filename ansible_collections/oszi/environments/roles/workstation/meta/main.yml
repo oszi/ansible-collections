@@ -23,5 +23,6 @@ dependencies:
   - role: oszi.general.flatpak
   - role: oszi.general.snap
   - role: oszi.general.chromium_policies
+  - role: oszi.general.upower
   - role: oszi.general.gnome
   - role: oszi.general.gnome_users

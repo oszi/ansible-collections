@@ -1,0 +1,10 @@
+---
+# The UPower state file and the thresholds stay with the Gnome toggle Preserve Battery Health.
+- name: Remove the battery charge limit overrides
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: "absent"
+  loop:
+    - "{{ upower_charge_limit_hwdb_path }}"
+    - "{{ upower_charge_limit_udev_path }}"
+  notify: "Apply upower charge limit"

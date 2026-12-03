@@ -1,0 +1,18 @@
+---
+- name: UPower setup tasks
+  tags: [upower]
+  block:
+    - name: Ensure UPower is installed
+      when: not upower_disabled
+      ansible.builtin.package:
+        name: "upower"
+        state: "present"
+
+    - name: Include battery charge limit tasks for laptops
+      ansible.builtin.include_tasks:
+        file: "charge-limit-{{ (upower_charge_limit_enabled and not upower_disabled) | ternary('install', 'uninstall') }}.yml"
+
+    - name: UPower role completed
+      ansible.builtin.assert:
+        that: true
+        quiet: true

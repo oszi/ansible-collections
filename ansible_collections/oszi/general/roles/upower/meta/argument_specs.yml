@@ -1,0 +1,55 @@
+---
+argument_specs:
+  main:
+    short_description: Battery charge limit via UPower
+    description:
+      - Installs UPower and enables the battery charge limit on laptops, which GNOME exposes as
+        Settings > Power > Preserve Battery Health
+    author:
+      - "David O. (oszi.dev)"
+    options:
+      upower_disabled:
+        description:
+          - Disables the role, nothing is installed and the charge limit overrides are removed
+          - The upower package is never removed, desktop environments depend on it
+        type: bool
+        required: false
+
+      upower_charge_limit_enabled:
+        description:
+          - Whether to enable the battery charge limit, which UPower implements with the kernel charge control
+            thresholds of the battery and GNOME exposes as Preserve Battery Health
+          - Installs a hwdb override of UPower's C(CHARGE_LIMIT) with the thresholds below, writes UPower's state
+            file so the limit is on and applies the thresholds to every system battery in sysfs; UPower re-applies
+            them whenever a battery appears, at boot or on restart
+          - A compatibility udev rule supplies C(CHARGE_LIMIT) for batteries exposing only an end threshold,
+            including on distributions whose UPower rules only match batteries with a start threshold
+          - UPower 1.90.9 can restore end-only limits with this rule, but its GNOME toggle cannot reliably disable
+            them because it still tries to write the missing start threshold; full toggle support needs newer UPower
+          - Turning the limit off in GNOME Settings is undone by the next run; laptops exposing only
+            C(charge_types) get the toggle and UPower's C(Long_Life) mode but no percentages
+          - TLP's C(START_CHARGE_THRESH_*) and C(STOP_CHARGE_THRESH_*) conflict with UPower, use one of them
+          - Firmware accepting only fixed steps rejects other thresholds and the role fails with
+            C(Invalid argument), pick values the battery driver supports
+          - When false, the hwdb override and compatibility udev rule are removed;
+            the saved toggle state and live thresholds are left unchanged
+          - Defaults to true on physical laptops by DMI form factor, false on guests, VMs and containers alike,
+            and false with O(upower_disabled)
+        type: bool
+        required: false
+
+      upower_charge_start_threshold:
+        description:
+          - Battery percentage below which charging starts, UPower's default
+          - Must satisfy 0 <= start < end < 100 with O(upower_charge_end_threshold)
+        type: int
+        required: false
+        default: 75
+
+      upower_charge_end_threshold:
+        description:
+          - Battery percentage at which charging stops, UPower's default
+          - Must satisfy 0 <= start < end < 100 with O(upower_charge_start_threshold)
+        type: int
+        required: false
+        default: 80

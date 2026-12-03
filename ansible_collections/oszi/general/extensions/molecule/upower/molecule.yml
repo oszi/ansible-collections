@@ -1,0 +1,25 @@
+---
+# Molecule scenario for oszi.general.upower; shared settings come from ../config.yml.
+# The charge limit overrides the guest guard (containers are guests): the udev overrides and the UPower state file
+# need no battery, the sysfs writes and the udev/upower handlers are skipped in containers. The thresholds differ
+# from UPower's 75,80 default and prepare seeds stale files, so the role must change them.
+provisioner:
+  inventory:
+    group_vars:
+      all:
+        upower_charge_limit_enabled: true
+        upower_charge_start_threshold: 60
+        upower_charge_end_threshold: 80
+        molecule_prepare_seed_files:
+          - {path: /etc/udev/hwdb.d/61-battery-local.hwdb, content: "battery:*:*:dmi:*\n CHARGE_LIMIT=75,80\n", mode: "0600"}
+          - {path: /etc/udev/rules.d/61-upower-battery-local.rules, content: "# stale rule\n", mode: "0600"}
+          - {path: /var/lib/upower/charging-threshold-status, content: "0", mode: "0600"}
+        molecule_verify_packages:
+          present: [upower]
+        molecule_verify_paths:
+          # hwdb property lines are indented by one space; lines are matched whole.
+          - {path: /etc/udev/hwdb.d/61-battery-local.hwdb, mode: "0644", owner: root, group: root,
+             lines: [" CHARGE_LIMIT=60,80"]}
+          - {path: /etc/udev/rules.d/61-upower-battery-local.rules, mode: "0644", owner: root, group: root,
+             lines: ['  ENV{CHARGE_LIMIT}="_,80"']}
+          - {path: /var/lib/upower/charging-threshold-status, mode: "0640", owner: root, group: root, content: "1"}

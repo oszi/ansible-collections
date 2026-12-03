@@ -1,0 +1,12 @@
+---
+# Molecule scenario for oszi.general.upower disabled; shared settings come from ../config.yml.
+# Prepare seeds the udev overrides, so the uninstall path has work to do; the upower package is never removed.
+provisioner:
+  inventory:
+    group_vars:
+      all:
+        upower_disabled: true
+        molecule_prepare_seed_verify_absent: true
+        molecule_verify_paths:
+          - {path: /etc/udev/hwdb.d/61-battery-local.hwdb, state: absent}
+          - {path: /etc/udev/rules.d/61-upower-battery-local.rules, state: absent}

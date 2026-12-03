@@ -1,0 +1,17 @@
+---
+# DMI form factors (ansible_facts.form_factor) treated as laptops.
+# A role constant: override upower_charge_limit_enabled for other hardware.
+upower_laptop_form_factors:
+  - "Portable"
+  - "Laptop"
+  - "Notebook"
+  - "Hand Held"
+  - "Sub Notebook"
+  - "Tablet"
+  - "Convertible"
+  - "Detachable"
+
+# Charge limit: CHARGE_LIMIT overrides and UPower's on/off state file.
+upower_charge_limit_hwdb_path: "/etc/udev/hwdb.d/61-battery-local.hwdb"
+upower_charge_limit_udev_path: "/etc/udev/rules.d/61-upower-battery-local.rules"
+upower_charge_limit_state_path: "/var/lib/upower/charging-threshold-status"

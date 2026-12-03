@@ -1,0 +1,14 @@
+---
+# Disable the role: nothing is installed and the charge limit overrides are removed.
+# The upower package itself is never removed, desktop environments depend on it.
+upower_disabled: false
+
+# Enable the battery charge limit (Gnome Settings > Power > Preserve Battery Health)?
+# Physical laptops only: VMs and containers are guests, laptops by DMI form factor; the recognized form factors
+# are a role constant in vars/main.yml, override this variable for other hardware.
+upower_charge_limit_enabled: "{{ not upower_disabled and ansible_facts.virtualization_role != 'guest'
+  and ansible_facts.form_factor in upower_laptop_form_factors }}"
+
+# Battery charge thresholds in percent (0 <= start < end < 100); UPower's defaults from 60-upower-battery.hwdb.
+upower_charge_start_threshold: 75
+upower_charge_end_threshold: 80

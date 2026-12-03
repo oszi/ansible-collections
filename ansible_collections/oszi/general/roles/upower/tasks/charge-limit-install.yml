@@ -1,0 +1,90 @@
+---
+- name: Assert the battery charge thresholds are valid
+  ansible.builtin.assert:
+    that:
+      - "upower_charge_start_threshold | int >= 0"
+      - "upower_charge_start_threshold | int < upower_charge_end_threshold | int"
+      - "upower_charge_end_threshold | int < 100"
+    fail_msg: "Battery charge thresholds must satisfy 0 <= start < end < 100"
+    quiet: true
+
+- name: Install the hwdb override for the battery charge thresholds
+  ansible.builtin.template:
+    src: "etc/udev/hwdb.d/61-battery-local.hwdb.j2"
+    dest: "{{ upower_charge_limit_hwdb_path }}"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  notify: "Apply upower charge limit"
+
+- name: Install the UPower compatibility rule for batteries with only an end threshold
+  ansible.builtin.template:
+    src: "etc/udev/rules.d/61-upower-battery-local.rules.j2"
+    dest: "{{ upower_charge_limit_udev_path }}"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+  notify: "Apply upower charge limit"
+
+- name: Ensure the UPower state directory exists
+  ansible.builtin.file:
+    path: "{{ upower_charge_limit_state_path | dirname }}"
+    owner: "root"
+    group: "root"
+    mode: "0755"
+    state: "directory"
+
+# UPower compares the content with "1" verbatim: no trailing newline.
+- name: Enable the UPower charge limit (Gnome Preserve Battery Health)
+  ansible.builtin.copy:
+    content: "1"
+    dest: "{{ upower_charge_limit_state_path }}"
+    owner: "root"
+    group: "root"
+    mode: "0640"
+  notify: "Apply upower charge limit"
+
+# Depth 2 bounds the walk through the followed device symlinks of each battery.
+- name: Find batteries with charge control thresholds
+  when: "'container' not in ansible_facts.virtualization_tech_guest"
+  ansible.builtin.find:
+    paths: "/sys/class/power_supply"
+    patterns: ["charge_control_end_threshold"]
+    file_type: "file"
+    recurse: true
+    follow: true
+    depth: 2
+  register: _upower_battery_find_result
+
+# UPower prefers live sysfs values over CHARGE_LIMIT (1.91.5+) and firmware may persist them, so the thresholds
+# are written directly. Like UPower, only system batteries are handled: peripheral batteries have scope Device.
+# Drivers reject a start above the current end and an end below the current start, some also equality:
+# the end goes first when the new start reaches the current end.
+# A rejected value fails the task: firmware accepting only fixed steps needs matching thresholds.
+- name: Apply the battery charge thresholds
+  when: "'container' not in ansible_facts.virtualization_tech_guest"
+  ansible.builtin.shell:
+    cmd: |
+      set -euo pipefail
+      [ "$(cat -- "$BATTERY_TYPE_PATH")" = "Battery" ] || exit 0
+      [ ! -e "$BATTERY_SCOPE_PATH" ] || [ "$(cat -- "$BATTERY_SCOPE_PATH")" != "Device" ] || exit 0
+      write() { [ "$(cat -- "$1")" = "$2" ] || { echo "$2" > "$1"; echo CHANGED; }; }
+      if [ -e "$BATTERY_START_PATH" ] && [ "$BATTERY_START" -ge "$(cat -- "$BATTERY_END_PATH")" ]; then
+        write "$BATTERY_END_PATH" "$BATTERY_END"
+        write "$BATTERY_START_PATH" "$BATTERY_START"
+      else
+        [ ! -e "$BATTERY_START_PATH" ] || write "$BATTERY_START_PATH" "$BATTERY_START"
+        write "$BATTERY_END_PATH" "$BATTERY_END"
+      fi
+    executable: "/bin/bash"
+  environment:
+    BATTERY_END_PATH: "{{ item }}"
+    BATTERY_START_PATH: "{{ [item | dirname, 'charge_control_start_threshold'] | path_join }}"
+    BATTERY_SCOPE_PATH: "{{ [item | dirname, 'scope'] | path_join }}"
+    BATTERY_TYPE_PATH: "{{ [item | dirname, 'type'] | path_join }}"
+    BATTERY_START: "{{ upower_charge_start_threshold | int }}"
+    BATTERY_END: "{{ upower_charge_end_threshold | int }}"
+  loop: "{{ _upower_battery_find_result.files | default([]) | map(attribute='path') }}"
+  register: _upower_battery_apply_result
+  changed_when: "'CHANGED' in _upower_battery_apply_result.stdout_lines"
+  notify: "Apply upower charge limit"

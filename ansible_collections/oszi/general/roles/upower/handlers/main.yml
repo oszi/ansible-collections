@@ -1,0 +1,32 @@
+---
+# Charge limit handlers run in this order; systemd-udevd does not run in containers.
+- name: Update hwdb
+  when: "'container' not in ansible_facts.virtualization_tech_guest"
+  ansible.builtin.command: "systemd-hwdb update"
+  changed_when: true
+  listen: "Apply upower charge limit"
+
+- name: Reload battery udev rules
+  when: "'container' not in ansible_facts.virtualization_tech_guest"
+  ansible.builtin.command: "udevadm control --reload"
+  changed_when: true
+  listen: "Apply upower charge limit"
+
+# Refreshes the CHARGE_LIMIT property UPower reads from the udev database.
+- name: Trigger battery udev events
+  when: "'container' not in ansible_facts.virtualization_tech_guest"
+  ansible.builtin.command: "udevadm trigger --settle --action=change --subsystem-match=power_supply"
+  changed_when: true
+  listen: "Apply upower charge limit"
+
+# UPower applies the stored charge limit only when a battery appears.
+# The uninstall path removes the override without installing upower, so a missing unit is not an error.
+- name: Restart upower
+  when: "'container' not in ansible_facts.virtualization_tech_guest"
+  ansible.builtin.systemd:
+    name: "upower.service"
+    state: "restarted"
+  register: _upower_restart_result
+  failed_when: "_upower_restart_result is failed
+    and not _upower_restart_result.msg.startswith('Could not find ')"
+  listen: "Apply upower charge limit"

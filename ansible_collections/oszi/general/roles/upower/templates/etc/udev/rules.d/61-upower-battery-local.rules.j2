@@ -1,0 +1,8 @@
+# {{ ansible_managed }}
+# UPower before 1.91.2 only imports CHARGE_LIMIT for batteries with a start threshold.
+# The underscore prevents UPower from writing a missing start threshold when restoring the limit.
+# Peripheral batteries (scope Device) have no charge control thresholds, so the TEST excludes them;
+# an ATTR match on a missing attribute never matches, so scope cannot be tested directly.
+ACTION!="remove", SUBSYSTEM=="power_supply", ATTR{type}=="Battery", \
+  TEST!="charge_control_start_threshold", TEST=="charge_control_end_threshold", \
+  ENV{CHARGE_LIMIT}="_,{{ upower_charge_end_threshold | int }}"
