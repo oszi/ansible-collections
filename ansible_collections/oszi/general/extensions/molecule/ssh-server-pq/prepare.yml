@@ -1,0 +1,24 @@
+---
+- name: Import the shared prepare playbook
+  ansible.builtin.import_playbook: oszi.utils.molecule.prepare
+
+- name: Generate a throwaway SSH client key for tester
+  hosts: all
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Ensure the tester .ssh directory exists
+      ansible.builtin.file:
+        path: "/home/tester/.ssh"
+        state: "directory"
+        owner: "tester"
+        group: "tester"
+        mode: "0700"
+
+    - name: Generate the client key inside the container
+      become: true
+      become_user: tester
+      ansible.builtin.command:
+        cmd: "ssh-keygen -q -t ed25519 -N '' -C molecule -f /home/tester/.ssh/id_ed25519"
+        creates: "/home/tester/.ssh/id_ed25519"
+      no_log: true

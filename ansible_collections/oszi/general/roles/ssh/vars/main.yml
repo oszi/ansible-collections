@@ -19,40 +19,53 @@ ssh_harden_crypto_macs:
   - hmac-sha2-512-etm@openssh.com
   - hmac-sha2-256-etm@openssh.com
 
-# Key Exchange: Curve25519 + post-quantum hybrid + DH for strong RSA.
+# Key Exchange: post-quantum hybrid + strong DH for legacy clients.
+# Post-quantum required drops the classical fallbacks.
 ssh_harden_crypto_kex_algos:
   # OpenSSH 9.9+
-  - "{{ [
-      'mlkem768x25519-sha256',
-      'sntrup761x25519-sha512',
-    ]
-    if ssh_harden_crypto_post_quantum_enabled else [] }}"
-  - curve25519-sha256
+  - mlkem768x25519-sha256
+  - sntrup761x25519-sha512
+  - sntrup761x25519-sha512@openssh.com
   # Makes /etc/ssh/moduli irrelevant, OpenSSH 7.3+
   - "{{ [
       'diffie-hellman-group16-sha512',
       'diffie-hellman-group18-sha512',
     ]
-    if ssh_harden_crypto_rsa_enabled else [] }}"
+    if not ssh_harden_crypto_post_quantum_required else [] }}"
 
-# Host key algorithms: Ed25519 + strong RSA.
+# Host key algorithms: ML-DSA hybrid + Ed25519 + strong RSA, each only with a matching key in ssh_host_keys.
+# Post-quantum required drops the classical signature algorithms; ECDSA is never offered.
 ssh_harden_crypto_host_key_algos:
-  - ssh-ed25519
-  - ssh-ed25519-cert-v01@openssh.com
+  # OpenSSH 10.6+; the certificate variant has no -v01@openssh.com suffix.
+  - "{{ [
+      'ssh-mldsa44-ed25519',
+      'ssh-mldsa44-ed25519-cert',
+    ]
+    if 'mldsa44-ed25519' in ssh_host_key_types else [] }}"
+  - "{{ [
+      'ssh-ed25519',
+      'ssh-ed25519-cert-v01@openssh.com',
+    ]
+    if 'ed25519' in ssh_host_key_types and not ssh_harden_crypto_post_quantum_required else [] }}"
   - "{{ [
       'rsa-sha2-256',
       'rsa-sha2-256-cert-v01@openssh.com',
       'rsa-sha2-512',
       'rsa-sha2-512-cert-v01@openssh.com',
     ]
-    if ssh_harden_crypto_rsa_enabled else [] }}"
+    if 'rsa' in ssh_host_key_types and not ssh_harden_crypto_post_quantum_required else [] }}"
 
 # Min RSA key size for host keys and clients; OpenSSH 9.1+
 ssh_harden_crypto_required_rsa_size: 3072
 
 # Regex to detect host key type (\1) and bits (\2) based on filenames.
-ssh_host_key_regex_all: '(?:\b|_)(ed25519|rsa|ecdsa)[-_.]?(\d*)(?:\b|_)'
-ssh_host_key_regex_rsa: '(?:\b|_)(rsa)[-_.]?(\d*)(?:\b|_)'
+# The ML-DSA type is spelled mldsa44_ed25519 in the OpenSSH default filename and mldsa44-ed25519 by ssh-keygen,
+# and comes first so that its filename is not taken for an Ed25519 key.
+ssh_host_key_regex: '(?:\b|_)(mldsa44[-_]ed25519|ed25519|rsa|ecdsa)[-_.]?(\d*)(?:\b|_)'
+
+# Host key types of ssh_host_keys in the ssh-keygen -t spelling, one per filename; see ssh_host_key_regex.
+ssh_host_key_types: "{{ ssh_host_keys | map('basename') | map('regex_search', ssh_host_key_regex, '\\1')
+  | flatten | map('replace', '_', '-') }}"
 
 # OpenSSH server package, service name (without .service/.socket), and config path:
 ssh_server_package: openssh-server

@@ -19,10 +19,12 @@ VAULT_PATHSPECS = (
     ":(glob)**/private.pem",
     ":(glob)**/privkey.pem",
     ":(glob)**/*[-.]key.pem",
-    ":(glob)**/id_rsa*",
+    ":(glob)**/id_dsa*",
     ":(glob)**/id_ecdsa*",
     ":(glob)**/id_ed25519*",
-    ":(glob)**/id_dsa*",
+    ":(glob)**/id_mldsa44*",
+    ":(glob)**/id_rsa*",
+    ":(glob)**/ssh_host_*",
 )
 
 # The whole envelope written by ansible-vault: header, then hex lines only.

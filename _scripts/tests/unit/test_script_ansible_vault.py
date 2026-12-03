@@ -60,6 +60,7 @@ class TestAnsibleVaultMain(TempProjectTestCase):
             "inventory/vault.yml": "secret: x\n",  # Outside *_vars.
             "roles/x/files/privkey.pem": "x\n",
             "roles/x/files/id_ed25519": "x\n",
+            "roles/x/files/id_mldsa44_ed25519": "x\n",
             "roles/x/files/id_rsa_4096": "x\n",
             "tls/x.key": "x\n",
             "x.p12": "x\n",

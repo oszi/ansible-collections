@@ -2,6 +2,10 @@
 - name: SSH configuration tasks
   tags: [ssh]
   block:
+    - name: Import assertion tasks
+      ansible.builtin.import_tasks:
+        file: asserts.yml
+
     - name: Include SSH server installation tasks
       when: ssh_manage_packages
       ansible.builtin.include_tasks:

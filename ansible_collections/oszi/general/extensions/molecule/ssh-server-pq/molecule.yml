@@ -1,0 +1,72 @@
+---
+# Molecule scenario for oszi.general.ssh with ssh_harden_crypto_post_quantum_required on Fedora only: OpenSSH 10.0
+# (Debian 13) and 10.2 (Ubuntu 26.04) predate the ML-DSA host key type and reject the algorithm names.
+# Both host keys are listed to show that the Ed25519 key is loaded but no longer offered. prepare.yml generates
+# a throwaway Ed25519 client key for tester, since user key algorithms are not restricted and
+# ansible.posix.authorized_key cannot manage ML-DSA user keys; converge.yml reads the public key into
+# molecule_ssh_public_key. ansible_port reaches the role through oszi.utils.bootstrap, like in ssh-server.
+# Fedora's crypto-policies (DEFAULT, 20260713) lack ssh-mldsa44-ed25519 in the client PubkeyAcceptedAlgorithms, and
+# the Fedora ssh patch limits the proposed HostKeyAlgorithms to that set, so the test client re-adds the algorithm.
+platforms:
+  - name: "${MOLECULE_PLATFORM_PREFIX}${MOLECULE_SCENARIO_NAME}-fedora"
+    image: "${MOLECULE_BUILD_IMAGE_PREFIX:-localhost/molecule_local/oszi/}fedora:${MOLECULE_BUILD_FEDORA_VERSION:-latest}"
+    pre_build_image: true
+    command: "/sbin/init"
+    systemd: always
+    groups: [fedora, redhat]
+
+provisioner:
+  inventory:
+    group_vars:
+      all:
+        ansible_port: 2222
+        users_list:
+          - name: tester
+            shell: /bin/bash
+        ssh_server_disabled: false
+        ssh_harden_crypto_post_quantum_required: true
+        ssh_host_keys:
+          - /etc/ssh/ssh_host_ed25519_key
+          - /etc/ssh/ssh_host_mldsa44_ed25519_key
+        # ansible_user (root) must be in the keys.
+        ssh_authorized_keys:
+          root: "{{ molecule_ssh_public_key }}"
+          tester: "{{ molecule_ssh_public_key }}"
+        # ssh-keygen for the client key in prepare; the role installs the clients too.
+        molecule_prepare_packages: [openssh-clients]
+        # ssh keeps the first -p it sees, so the port is appended per command.
+        molecule_ssh_client: "ssh -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
+          -o LogLevel=ERROR -o PubkeyAcceptedAlgorithms=+ssh-mldsa44-ed25519 -i /home/tester/.ssh/id_ed25519"
+        molecule_verify_paths:
+          - {path: /etc/ssh/sshd_config, mode: "0600", owner: root, group: root}
+          - {path: /etc/ssh/ssh_host_ed25519_key, mode: "0600", owner: root}
+          - {path: /etc/ssh/ssh_host_mldsa44_ed25519_key, mode: "0600", owner: root}
+          - {path: /etc/ssh/ssh_host_mldsa44_ed25519_key.pub, mode: "0644", owner: root}
+        molecule_verify_units:
+          - {name: sshd.service, active: active, enabled: enabled}
+          - {name: sshd.socket, active: inactive, enabled: disabled}
+        molecule_verify_commands:
+          - {cmd: "sshd -t"}
+          - {cmd: "grep -c '^HostKey ' /etc/ssh/sshd_config", stdout: "2"}
+          - {cmd: "cut -d ' ' -f 1 /etc/ssh/ssh_host_mldsa44_ed25519_key.pub", stdout: "ssh-mldsa44-ed25519"}
+          # Post-quantum-only key exchange and host key algorithms; user key algorithms stay at the default.
+          - {cmd: "sshd -T | grep -Fxi 'port 2222'"}
+          - cmd: "sshd -T | grep -Fxi
+              'kexalgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com'"
+          - {cmd: "sshd -T | grep -Fxi 'hostkeyalgorithms ssh-mldsa44-ed25519,ssh-mldsa44-ed25519-cert'"}
+          - {cmd: "sshd -T | grep -i '^pubkeyacceptedalgorithms ' | grep -F 'ssh-ed25519,'"}
+          # Real logins through the running server with the Ed25519 client key; the host key must be ML-DSA.
+          - {cmd: "{{ molecule_ssh_client }} -p 2222 tester@127.0.0.1 id -un", user: tester, stdout: "tester"}
+          - {cmd: "{{ molecule_ssh_client }} -p 2222 root@127.0.0.1 id -un", user: tester, stdout: "root"}
+          - cmd: "{{ molecule_ssh_client }} -p 2222 -o HostKeyAlgorithms=ssh-mldsa44-ed25519 tester@127.0.0.1 id -un"
+            user: tester
+            stdout: "tester"
+          # Classical algorithms are refused even though the Ed25519 host key is loaded.
+          - cmd: "! {{ molecule_ssh_client }} -p 2222 -o HostKeyAlgorithms=ssh-ed25519 tester@127.0.0.1 true"
+            user: tester
+          - cmd: "! {{ molecule_ssh_client }} -p 2222 -o KexAlgorithms=curve25519-sha256 tester@127.0.0.1 true"
+            user: tester
+          # Only the ML-DSA host key is offered.
+          - cmd: "ssh-keyscan -p 2222 -t ed25519,mldsa44-ed25519,rsa,ecdsa 127.0.0.1 2>/dev/null | grep -v '^#'
+              | cut -d ' ' -f 2 | sort -u"
+            stdout: "ssh-mldsa44-ed25519"

@@ -36,18 +36,17 @@ ssh_allow_groups: []
 
 # Harden sshd crypto settings?
 ssh_harden_crypto: true
-# Enable post-quantum Kex algorithms?
-ssh_harden_crypto_post_quantum_enabled: true
-# Enable legacy DH Kex and RSA host key algorithms?
-ssh_harden_crypto_rsa_enabled: "{{ ssh_host_keys | map('basename') | join(' ')
-  | regex_search(ssh_host_key_regex_rsa) is not none }}"
+# Require post-quantum crypto: offer only post-quantum Kex and host key algorithms? OpenSSH 10.6+
+ssh_harden_crypto_post_quantum_required: false
 
-# List of host keys (see ssh_host_key_regex_all):
-ssh_host_keys:
-  - /etc/ssh/ssh_host_ed25519_key
-  # - /etc/ssh/ssh_host_rsa4096_key
+# List of host keys (see ssh_host_key_regex); hardened crypto offers the algorithms of the listed key types:
+ssh_host_keys: "{{ ['/etc/ssh/ssh_host_ed25519_key']
+  + (['/etc/ssh/ssh_host_mldsa44_ed25519_key'] if ansible_facts.distribution == 'Fedora'
+  and ansible_facts.distribution_major_version | int >= 45 else []) }}"
+  # - /etc/ssh/ssh_host_rsa_4096_key
 
 # List of extra packages besides openssh-server:
+# Never uninstalled with ssh_server_disabled.
 ssh_extra_packages:
   - "{{ ['openssh-client'] if ansible_facts.os_family == 'Debian' else [] }}"
   - "{{ ['openssh-clients'] if ansible_facts.os_family == 'RedHat' else [] }}"

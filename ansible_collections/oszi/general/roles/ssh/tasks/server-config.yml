@@ -1,16 +1,4 @@
 ---
-- name: Assert prerequisites to prevent a lockout
-  ansible.builtin.assert:
-    that:
-      - "ssh_allow_users is not truthy or ansible_user is undefined or ansible_user in ssh_allow_users"
-    fail_msg: "ansible_user must be explicitly included in ssh_allow_users without patterns"
-
-- name: Assert that SSH host key paths match
-  ansible.builtin.assert:
-    that:
-      - "ssh_host_keys | map('basename') | map('regex_search', ssh_host_key_regex_all) | select('none') is not truthy"
-    fail_msg: "SSH host key filenames must match {{ ssh_host_key_regex_all | quote }}"
-
 - name: Generate missing SSH host keys
   ansible.builtin.command:
     argv: "{{ _ssh_keygen_argv + _ssh_keygen_type_argv }}"
@@ -23,8 +11,9 @@
       - "{{ item }}"
       - "-N"
       - ""
-    _ssh_keygen_type_argv: "{{ ['-t', '-b'] | zip(item | basename | regex_search(ssh_host_key_regex_all, '\\1', '\\2')
-      | reject('equalto', '')) | flatten }}"
+    # ssh-keygen spells the ML-DSA type with a hyphen; the bits are digits and unaffected by the replace.
+    _ssh_keygen_type_argv: "{{ ['-t', '-b'] | zip(item | basename | regex_search(ssh_host_key_regex, '\\1', '\\2')
+      | map('replace', '_', '-') | reject('equalto', '')) | flatten }}"
   with_items: "{{ ssh_host_keys }}"
   notify: "Restart sshd service"
 

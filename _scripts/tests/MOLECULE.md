@@ -178,13 +178,15 @@ plays. Scenario names are `{role}` or `{role}-{variant}`; role names never conta
 
 ## Scenarios in place
 
-Every role has a `{role}` scenario; variants cover uninstall paths (`-disabled`),
-`update` entrypoints (converge-only test sequence), enabled thirdparty repositories (`-enabled`, vendor network
-needed), the upstream repositories of roles defaulting to the distribution package (`-enabled-upstream`, Fedora),
-the ssh server, and rootless mode. Heavy by nature: the enabled thirdparty scenarios download vendor packages,
-`gnome` installs the full default package set (about 1 GB per platform) to catch packages renamed or dropped
-in new distribution releases, `gnome_users` a small dconf set (each setting is a `podman exec`),
-and `borgmatic` and `python` need PyPI.
+Every role has a `{role}` scenario; variants cover uninstall paths (`-disabled`), `update` entrypoints
+(converge-only test sequence), enabled thirdparty repositories (`-enabled`, vendor network needed),
+the upstream repositories of roles defaulting to the distribution package (`-enabled-upstream`, Fedora),
+the ssh server (`ssh-server`, and post-quantum-only with ML-DSA host keys `ssh-server-pq` on Fedora),
+and rootless mode variants.
+
+Heavy by nature: the enabled thirdparty scenarios download vendor packages, `gnome` installs the full
+default package set (about 1 GB per platform) to catch packages renamed or dropped in new releases,
+`gnome_users` a small dconf set (each setting is a `podman exec`), and `borgmatic` and `python` need PyPI.
 
 The `oszi.environments` scenarios converge the production playbooks with every dependency disabled
 (`{role}_disabled: true`, emptied lists for roles without a switch), as the dependencies have scenarios of their

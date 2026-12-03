@@ -56,6 +56,57 @@
             fail_msg: "Unexpected failure: {{ ansible_failed_task.name }}: {{ ansible_failed_result }}"
             quiet: true
 
+    # The role default lists the ML-DSA host key on Fedora, so the Ed25519-only key list is explicit.
+    - name: Expect the hardened crypto assertion to fail with post-quantum required but no ML-DSA host key
+      block:
+        - name: Include the ssh role with ssh_harden_crypto_post_quantum_required and only an Ed25519 host key
+          ansible.builtin.include_role:
+            name: oszi.general.ssh
+            apply:
+              check_mode: true
+          vars:
+            ssh_server_disabled: false
+            ssh_manage_packages: false
+            ssh_harden_crypto_post_quantum_required: true
+            ssh_host_keys:
+              - /etc/ssh/ssh_host_ed25519_key
+
+        - name: Fail if the role did not stop
+          ansible.builtin.fail:
+            msg: "The ssh role accepted ssh_harden_crypto_post_quantum_required without an ML-DSA host key"
+      rescue:
+        - name: Assert the hardened crypto assertion stopped the role without an ML-DSA host key
+          ansible.builtin.assert:
+            that:
+              - "ansible_failed_task.name == 'Assert prerequisites for hardened crypto'"
+            fail_msg: "Unexpected failure: {{ ansible_failed_task.name }}: {{ ansible_failed_result }}"
+            quiet: true
+
+    # Hardened crypto never offers ECDSA, so an ECDSA-only key list would render an empty HostKeyAlgorithms.
+    - name: Expect the hardened crypto assertion to fail with only an ECDSA host key
+      block:
+        - name: Include the ssh role with hardened crypto and only an ECDSA host key
+          ansible.builtin.include_role:
+            name: oszi.general.ssh
+            apply:
+              check_mode: true
+          vars:
+            ssh_server_disabled: false
+            ssh_manage_packages: false
+            ssh_host_keys:
+              - /etc/ssh/ssh_host_ecdsa_key
+
+        - name: Fail if the role did not stop
+          ansible.builtin.fail:
+            msg: "The ssh role accepted hardened crypto with only an ECDSA host key"
+      rescue:
+        - name: Assert the hardened crypto assertion stopped the role with only an ECDSA host key
+          ansible.builtin.assert:
+            that:
+              - "ansible_failed_task.name == 'Assert prerequisites for hardened crypto'"
+            fail_msg: "Unexpected failure: {{ ansible_failed_task.name }}: {{ ansible_failed_result }}"
+            quiet: true
+
     # The role never got past its assertions: the uninstall path's results still hold.
     - name: Stat sshd_config after the check-mode runs
       ansible.builtin.stat:
