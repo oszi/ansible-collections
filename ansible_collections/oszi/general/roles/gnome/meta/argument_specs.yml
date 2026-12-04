@@ -16,6 +16,8 @@ argument_specs:
           - A polkit rule lets the active local session control USBGuard as gnome-settings-daemon does
           - The daemon itself allows USB devices (ImplicitPolicyTarget=allow, PresentDevicePolicy=allow); blocking
             happens only while a GNOME session has the screen locked, there is no protection without such a session
+          - The running daemon is updated through its runtime parameters and never restarted, a restart would reset
+            the lock screen policy of the session; PresentDevicePolicy is read at daemon start only
           - When false, the USBGuard packages and the polkit rule are removed and USB controller defaults
             left blocked by USBGuard are restored; already blocked devices may need reconnecting
           - Defaults to true on physical hosts and false on guests, VMs and containers alike

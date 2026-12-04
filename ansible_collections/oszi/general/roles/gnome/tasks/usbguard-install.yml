@@ -25,7 +25,6 @@
   loop:
     - {key: "ImplicitPolicyTarget", value: "allow"}
     - {key: "PresentDevicePolicy", value: "allow"}
-  notify: "Restart usbguard"
 
 - name: Ensure USBGuard services are started
   when: "'container' not in ansible_facts.virtualization_tech_guest"
@@ -36,3 +35,22 @@
   loop:
     - "usbguard.service"
     - "usbguard-dbus.service"
+
+# The running daemon is never restarted: a restart resets InsertedDevicePolicy and drops the temporary allow rule
+# of gnome-settings-daemon, which sets them again only on the next lock or unlock, so a locked screen would stay
+# unprotected. ImplicitPolicyTarget is the only file setting the daemon exposes as a runtime parameter, reconciled
+# every run because the daemon may have started before the file was written. PresentDevicePolicy applies to the
+# devices present at daemon start and is read from the file at that moment only.
+- name: Allow USB devices at runtime unless the GNOME USB protection blocks them
+  when: "'container' not in ansible_facts.virtualization_tech_guest"
+  ansible.builtin.shell:
+    cmd: |
+      set -euo pipefail
+      current=$(usbguard get-parameter ImplicitPolicyTarget)
+      if [ "$current" != "allow" ]; then
+        usbguard set-parameter ImplicitPolicyTarget allow
+        echo CHANGED
+      fi
+    executable: "/bin/bash"
+  register: _gnome_usbguard_runtime_result
+  changed_when: "'CHANGED' in _gnome_usbguard_runtime_result.stdout_lines"
