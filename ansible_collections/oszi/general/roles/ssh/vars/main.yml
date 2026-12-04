@@ -29,6 +29,7 @@ ssh_harden_crypto_kex_algos:
   # Makes /etc/ssh/moduli irrelevant, OpenSSH 7.3+
   - "{{ [
       'diffie-hellman-group16-sha512',
+      'diffie-hellman-group18-sha512',
     ]
     if not ssh_harden_crypto_post_quantum_required else [] }}"
 
@@ -38,20 +39,17 @@ ssh_harden_crypto_host_key_algos:
   # OpenSSH 10.6+; the certificate variant has no -v01@openssh.com suffix.
   - "{{ [
       'ssh-mldsa44-ed25519',
-      ['ssh-mldsa44-ed25519-cert']
-      if 'HostCertificate' in ssh_server_config_extra else [],
+      'ssh-mldsa44-ed25519-cert',
     ]
     if 'mldsa44-ed25519' in ssh_host_key_types else [] }}"
   - "{{ [
       'ssh-ed25519',
-      ['ssh-ed25519-cert-v01@openssh.com']
-      if 'HostCertificate' in ssh_server_config_extra else [],
+      'ssh-ed25519-cert-v01@openssh.com',
     ]
     if 'ed25519' in ssh_host_key_types and not ssh_harden_crypto_post_quantum_required else [] }}"
   - "{{ [
       'rsa-sha2-512',
-      ['rsa-sha2-512-cert-v01@openssh.com']
-      if 'HostCertificate' in ssh_server_config_extra else [],
+      'rsa-sha2-512-cert-v01@openssh.com',
     ]
     if 'rsa' in ssh_host_key_types and not ssh_harden_crypto_post_quantum_required else [] }}"
 

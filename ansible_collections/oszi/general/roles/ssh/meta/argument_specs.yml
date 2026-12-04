@@ -139,10 +139,10 @@ argument_specs:
           - Restricts to strong ciphers, MACs, key exchange and host key algorithms; required RSA size is 3072;
             user key algorithms follow the OpenSSH default
           - Key exchange offers the post-quantum hybrid algorithms (OpenSSH 9.9+ on the server, older clients fall back),
-            and Diffie-Hellman group 16 when O(ssh_harden_crypto_post_quantum_required) is false
+            and Diffie-Hellman groups 16 and 18 when O(ssh_harden_crypto_post_quantum_required) is false
           - Host key algorithms are offered only for the key types in O(ssh_host_keys), in order of preference
-            ML-DSA-44 + Ed25519 (OpenSSH 10.6+), Ed25519, then RSA; ECDSA host keys are never offered;
-            certificate algorithms are only offered when `HostCertificate` is in O(ssh_server_config_extra)
+            ML-DSA-44 + Ed25519 (OpenSSH 10.6+), Ed25519, then RSA, each with its certificate variant for an optional
+            `HostCertificate` in O(ssh_server_config_extra); ECDSA host keys are never offered
         type: bool
         required: false
         default: true
@@ -158,8 +158,7 @@ argument_specs:
             multiplexed connection of the controller and survives an sshd restart
           - Fedora and EL clients follow crypto-policies, whose `PubkeyAcceptedAlgorithms` also limits the host key
             algorithms the client proposes; until the policy lists `ssh-mldsa44-ed25519`, such clients need
-            `PubkeyAcceptedAlgorithms +ssh-mldsa44-ed25519` in their ssh_config or a crypto-policies subpolicy,
-            otherwise they fail with "no matching host key type found"
+            `PubkeyAcceptedAlgorithms +ssh-mldsa44-ed25519` in their ssh_config or a crypto-policies subpolicy
         type: bool
         required: false
         default: false
