@@ -34,20 +34,30 @@ ssh_allow_users: "{{ ssh_authorized_keys.keys() | list if ssh_authorized_keys_en
 # List of SSH allowed groups:
 ssh_allow_groups: []
 
-# Harden sshd crypto settings?
+# Manage the system-wide ssh client drop-in in /etc/ssh/ssh_config.d (the distro ssh_config is kept)?
+ssh_client_config_enabled: true
+# Global ssh client settings, written verbatim to the drop-in before the hardened crypto settings,
+# so a Match block here can relax the crypto settings for single hosts.
+ssh_client_config_extra: |
+  ServerAliveInterval 60
+  ServerAliveCountMax 3
+  GSSAPIAuthentication no
+  HashKnownHosts no
+
+# Harden ssh and sshd crypto settings?
 ssh_harden_crypto: true
 # Require post-quantum crypto: offer only post-quantum Kex and host key algorithms? OpenSSH 10.6+
+# The ssh client follows the key exchange restriction, but keeps accepting classical host keys.
 ssh_harden_crypto_post_quantum_required: false
 
 # List of host keys (see ssh_host_key_regex); hardened crypto offers the algorithms of the listed key types:
 ssh_host_keys: "{{ (['/etc/ssh/ssh_host_mldsa44_ed25519_key']
-  if (ansible_facts.distribution == 'Fedora' and ansible_facts.distribution_major_version | int >= 45)
-  or ssh_harden_crypto_post_quantum_required else [])
+  if ssh_mldsa44_ed25519_shipped or ssh_harden_crypto_post_quantum_required else [])
   + (['/etc/ssh/ssh_host_ed25519_key', '/etc/ssh/ssh_host_rsa_4096_key']
   if not ssh_harden_crypto_post_quantum_required else []) }}"
 
-# List of extra packages besides openssh-server:
-# Never uninstalled with ssh_server_disabled.
+# List of extra packages besides openssh-server, installed regardless of ssh_server_disabled:
+# Never uninstalled.
 ssh_extra_packages:
   - "{{ ['openssh-client'] if ansible_facts.os_family == 'Debian' else [] }}"
   - "{{ ['openssh-clients'] if ansible_facts.os_family == 'RedHat' else [] }}"

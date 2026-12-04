@@ -1,0 +1,17 @@
+# {{ ansible_managed }}
+{% if ssh_client_config_extra %}
+{{ ssh_client_config_extra -}}
+{% endif %}
+{% if ssh_harden_crypto %}
+
+{# Host * lets values from above win for matched hosts. #}
+Host *
+  Ciphers {{ ssh_harden_crypto_ciphers | flatten | join(',') }}
+  MACs {{ ssh_harden_crypto_macs | flatten | join(',') }}
+  KexAlgorithms {{ ssh_harden_crypto_kex_algos | flatten | join(',') }}
+  PubkeyAcceptedAlgorithms {{ ssh_harden_crypto_pubkey_accepted_algos | flatten | join(',') }}
+  HostKeyAlgorithms {{ ssh_client_host_key_algos | flatten | join(',') }}
+  CASignatureAlgorithms {{ ssh_harden_crypto_ca_signature_algos | flatten | join(',') }}
+  RequiredRSASize {{ ssh_harden_crypto_required_rsa_size }}
+  RekeyLimit 1G 1h
+{% endif %}

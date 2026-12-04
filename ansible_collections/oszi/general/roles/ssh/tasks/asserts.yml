@@ -35,5 +35,23 @@
         that:
           - "not ssh_harden_crypto or ssh_harden_crypto_host_key_algos | flatten is truthy"
           - "not ssh_harden_crypto_post_quantum_required or ssh_harden_crypto"
-        fail_msg: "ssh_harden_crypto needs an ed25519, mldsa44_ed25519 or rsa key in ssh_host_keys;
-          ssh_harden_crypto_post_quantum_required needs an mldsa44_ed25519 key and ssh_harden_crypto"
+        fail_msg: >-
+          ssh_harden_crypto needs an ed25519, mldsa44_ed25519 or rsa key in ssh_host_keys;
+          ssh_harden_crypto_post_quantum_required needs an mldsa44_ed25519 key and ssh_harden_crypto
+
+    # Hardened crypto restricts the user key algorithms, so every configured key must be of an accepted type
+    # (ssh-rsa keys authenticate with the rsa-sha2-* algorithms). CA signature algorithms remove the same key
+    # families, so cert-authority keys are checked alike; issued certificates and keys of unmanaged users cannot be.
+    - name: Assert that the authorized keys are accepted by hardened crypto
+      when: ssh_harden_crypto and ssh_authorized_keys_enabled
+      vars:
+        _ssh_accepted_key_types: "{{ ssh_harden_crypto_pubkey_accepted_algos | flatten
+          | map('regex_replace', '^rsa-sha2-\\d+$', 'ssh-rsa') }}"
+        _ssh_authorized_key_types: "{{ ssh_authorized_keys.values()
+          | map('regex_findall', ssh_authorized_key_type_regex) | flatten | unique }}"
+      ansible.builtin.assert:
+        that:
+          - "_ssh_authorized_key_types | reject('in', _ssh_accepted_key_types) is not truthy"
+        fail_msg: >-
+          Key types in ssh_authorized_keys not in ssh_harden_crypto_pubkey_accepted_algos:
+          {{ _ssh_authorized_key_types | reject('in', _ssh_accepted_key_types) | join(', ') }}

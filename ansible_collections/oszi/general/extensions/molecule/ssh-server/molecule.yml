@@ -7,6 +7,8 @@
 # The role default host keys apply: Ed25519 and RSA 4096 everywhere, plus the hybrid post-quantum ML-DSA host key
 # on Fedora (OpenSSH 10.6+). The certificate variant of every offered host key algorithm is listed as well;
 # sshd never offers it without a HostCertificate, so ssh-keyscan sees the plain keys only.
+# The role also writes the client drop-in, so the logins below run with the hardened client crypto unless a
+# command line option overrides it; the ssh scenario verifies the client configuration itself.
 # Group_vars replace lists as a whole, so the host key dependent checks are built from _common and _distro parts.
 provisioner:
   inventory:
@@ -70,11 +72,14 @@ provisioner:
           - {cmd: "sshd -T | grep -Fxi 'loglevel VERBOSE'"}
           - {cmd: "sshd -T | grep -Fxi 'authorizedkeysfile /etc/ssh/authorized_keys.d/%u'"}
           - {cmd: "sshd -T | grep -Fxi 'requiredrsasize 3072'"}
-          # Hardened crypto as the role renders it: post-quantum hybrid and strong DH key exchange, no Curve25519.
+          # Hardened crypto as the role renders it: post-quantum hybrid, ECDH P-521 and DH group 16, no Curve25519.
           - cmd: "sshd -T | grep -Fxi 'kexalgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com,\
-              diffie-hellman-group16-sha512,diffie-hellman-group18-sha512'"
+              diffie-hellman-group16-sha512,ecdh-sha2-nistp521'"
           - {cmd: "sshd -T | grep -Fxi 'ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com'"}
           - {cmd: "sshd -T | grep -Fxi 'macs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com'"}
+          # The OpenSSH default CA signature algorithms minus the removed ECDSA and FIDO ECDSA ones.
+          - cmd: "sshd -T | grep -Fxi 'casignaturealgorithms ssh-ed25519,sk-ssh-ed25519@openssh.com,\
+              rsa-sha2-512,rsa-sha2-256'"
           # Real logins through the running server with the generated client key.
           - {cmd: "{{ molecule_ssh_client }} -p 2222 tester@127.0.0.1 id -un", user: tester, stdout: "tester"}
           - {cmd: "{{ molecule_ssh_client }} -p 2222 root@127.0.0.1 id -un", user: tester, stdout: "root"}
@@ -90,11 +95,11 @@ provisioner:
             user: tester
           - cmd: "! {{ molecule_ssh_client }} -p 2222 -o KexAlgorithms=curve25519-sha256 tester@127.0.0.1 true"
             user: tester
-          # The strong DH fallbacks for clients without post-quantum key exchange.
-          - cmd: "{{ molecule_ssh_client }} -p 2222 -o KexAlgorithms=diffie-hellman-group16-sha512 tester@127.0.0.1 id -un"
+          # The classical fallbacks for clients without post-quantum key exchange.
+          - cmd: "{{ molecule_ssh_client }} -p 2222 -o KexAlgorithms=ecdh-sha2-nistp521 tester@127.0.0.1 id -un"
             user: tester
             stdout: "tester"
-          - cmd: "{{ molecule_ssh_client }} -p 2222 -o KexAlgorithms=diffie-hellman-group18-sha512 tester@127.0.0.1 id -un"
+          - cmd: "{{ molecule_ssh_client }} -p 2222 -o KexAlgorithms=diffie-hellman-group16-sha512 tester@127.0.0.1 id -un"
             user: tester
             stdout: "tester"
           # Either classical host key authenticates the server; RSA only with SHA-512, never with SHA-256.
@@ -128,14 +133,16 @@ provisioner:
           # Each offered host key algorithm comes with its certificate variant; the ML-DSA one has no -v01 suffix.
           - cmd: "sshd -T | grep -Fxi 'hostkeyalgorithms ssh-mldsa44-ed25519,ssh-mldsa44-ed25519-cert,\
               ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,rsa-sha2-512,rsa-sha2-512-cert-v01@openssh.com'"
+          - cmd: "sshd -T | grep -Fxi 'pubkeyacceptedalgorithms ssh-mldsa44-ed25519,ssh-mldsa44-ed25519-cert,\
+              ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,\
+              sk-ssh-ed25519-cert-v01@openssh.com,rsa-sha2-512,rsa-sha2-512-cert-v01@openssh.com'"
           # All three host keys are offered and any one of them authenticates the server.
           - cmd: "ssh-keyscan -p 2222 -t ed25519,mldsa44-ed25519,rsa,ecdsa 127.0.0.1 2>/dev/null | grep -v '^#'
               | cut -d ' ' -f 2 | sort -u | paste -sd ,"
             stdout: "ssh-ed25519,ssh-mldsa44-ed25519,ssh-rsa"
           # Fedora's crypto-policies lack ssh-mldsa44-ed25519 in the client PubkeyAcceptedAlgorithms, which also limits
-          # the proposed HostKeyAlgorithms on Fedora, so the client re-adds the algorithm; see ssh-server-pq.
-          - cmd: "{{ molecule_ssh_client }} -p 2222 -o PubkeyAcceptedAlgorithms=+ssh-mldsa44-ed25519
-              -o HostKeyAlgorithms=ssh-mldsa44-ed25519 tester@127.0.0.1 id -un"
+          # the proposed HostKeyAlgorithms on Fedora; the client drop-in of the role takes precedence.
+          - cmd: "{{ molecule_ssh_client }} -p 2222 -o HostKeyAlgorithms=ssh-mldsa44-ed25519 tester@127.0.0.1 id -un"
             user: tester
             stdout: "tester"
       debian:
@@ -150,6 +157,9 @@ provisioner:
           # Each offered host key algorithm comes with its certificate variant.
           - cmd: "sshd -T | grep -Fxi 'hostkeyalgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,\
               rsa-sha2-512,rsa-sha2-512-cert-v01@openssh.com'"
+          - cmd: "sshd -T | grep -Fxi 'pubkeyacceptedalgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,\
+              sk-ssh-ed25519@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com,rsa-sha2-512,\
+              rsa-sha2-512-cert-v01@openssh.com'"
           # The Ed25519 and RSA host keys are offered, never ECDSA.
           - cmd: "ssh-keyscan -p 2222 -t ed25519,rsa,ecdsa 127.0.0.1 2>/dev/null | grep -v '^#'
               | cut -d ' ' -f 2 | sort -u | paste -sd ,"

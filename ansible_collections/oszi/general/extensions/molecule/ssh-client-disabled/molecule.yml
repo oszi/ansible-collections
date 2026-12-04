@@ -1,0 +1,28 @@
+---
+# Molecule scenario for oszi.general.ssh with ssh_client_config_enabled false; shared settings come from ../config.yml.
+# The container guard disables the server as in the ssh scenario, so the role only removes the seeded client drop-in
+# and leaves the distribution ssh_config and its own drop-ins alone: ssh -G still reports the distribution settings.
+provisioner:
+  inventory:
+    group_vars:
+      all:
+        ssh_client_config_enabled: false
+        molecule_prepare_seed_verify_absent: true
+        molecule_verify_paths:
+          - {path: /etc/ssh/ssh_config.d/10-ansible-managed.conf, state: absent}
+          - {path: /etc/ssh/ssh_config, mode: "0644", owner: root, group: root}
+        molecule_verify_commands: "{{ molecule_verify_commands_common + molecule_verify_commands_distro }}"
+        molecule_verify_commands_common:
+          - {cmd: "grep -Fx 'Include /etc/ssh/ssh_config.d/*.conf' /etc/ssh/ssh_config"}
+          # OpenSSH defaults the role's drop-in would have changed.
+          - {cmd: "ssh -G localhost | grep -Fx 'serveraliveinterval 0'"}
+      redhat:
+        # Fedora enables GSSAPI in its own drop-in, which the role's drop-in would have turned off.
+        molecule_prepare_packages: [openssh-clients]
+        molecule_verify_commands_distro:
+          - {cmd: "ssh -G localhost | grep -Fx 'gssapiauthentication yes'"}
+      debian:
+        # Debian hashes known hosts in its ssh_config, which the role's drop-in would have turned off.
+        molecule_prepare_packages: [openssh-client]
+        molecule_verify_commands_distro:
+          - {cmd: "ssh -G localhost | grep -Fx 'hashknownhosts yes'"}

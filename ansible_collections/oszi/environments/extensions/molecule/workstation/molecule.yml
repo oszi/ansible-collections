@@ -19,6 +19,8 @@ provisioner:
         firewalld_disabled: true
         selinux_disabled: true
         ssh_server_disabled: true
+        ssh_client_config_enabled: false
+        ssh_extra_packages: []
         fail2ban_disabled: true
         dotfiles_disabled: true
         acme_disabled: true

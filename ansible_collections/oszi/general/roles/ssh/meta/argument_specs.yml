@@ -1,12 +1,13 @@
 ---
 argument_specs:
   main:
-    short_description: OpenSSH server configuration and key management
+    short_description: OpenSSH server and client configuration and key management
     description:
       - Manages OpenSSH server installation and configuration
       - Configures authorized keys for SSH access
-      - Supports SSH crypto hardening and host key selection
       - Allows user-based access control and custom sshd_config settings
+      - Supports SSH crypto hardening and host key selection for the server and the system-wide client configuration
+      - Manages a system-wide SSH client drop-in in /etc/ssh/ssh_config.d, keeping the distribution ssh_config
     author:
       - "David O. (oszi.dev)"
     options:
@@ -83,7 +84,7 @@ argument_specs:
 
       ssh_server_log_level:
         description:
-          - Log level of the ssh server
+          - Log level of the SSH server
         type: str
         required: false
         default: VERBOSE
@@ -102,6 +103,36 @@ argument_specs:
         description:
           - Extra configuration lines to append to sshd_config
           - Use for additional SSH server settings not covered by role defaults
+        type: str
+        required: false
+
+      ssh_client_config_enabled:
+        description:
+          - Whether to manage the system-wide SSH client configuration as a drop-in (keeping the distribution ssh_config
+            and its own drop-ins) in /etc/ssh/ssh_config.d/10-ansible-managed.conf, including O(ssh_client_config_extra)
+            and hardened crypto settings when O(ssh_harden_crypto) is true
+          - SSH keeps the first value of a keyword, so `~/.ssh/config` and earlier-sorting drop-ins override the role
+            settings; systemd uses the prefix 20 for socket hosts and RedHat uses 50 for crypto policies
+          - The drop-in is validated with `ssh -G`, so the client package must be installed; see O(ssh_extra_packages);
+            false removes the drop-in
+        type: bool
+        required: false
+        default: true
+
+      ssh_client_config_extra:
+        description:
+          - Global SSH client settings written verbatim to the drop-in when O(ssh_client_config_enabled) is true, before
+            the hardened crypto settings, which follow in a `Host *` block
+          - A `Match host` block here can therefore relax the hardened crypto settings for single legacy hosts; such
+            `+`, `-` and `^` lists are relative to the OpenSSH built-in defaults, not to the lists of the role
+          - |-
+            ```yaml
+            ssh_client_config_extra: |
+              ServerAliveInterval 60
+              ServerAliveCountMax 3
+              GSSAPIAuthentication no
+              HashKnownHosts no
+            ```
         type: str
         required: false
 
@@ -135,14 +166,28 @@ argument_specs:
 
       ssh_harden_crypto:
         description:
-          - Whether to harden SSH server cryptographic settings in sshd_config
-          - Restricts to strong ciphers, MACs, key exchange and host key algorithms; required RSA size is 3072;
-            user key algorithms follow the OpenSSH default
+          - Whether to harden the SSH cryptographic settings in sshd_config and, when O(ssh_client_config_enabled) is
+            true, in the system-wide SSH client drop-in; the client follows the same ciphers, MACs, key exchange,
+            user key algorithms and required RSA size
+          - Restricts to strong ciphers, MACs, key exchange and host key algorithms; required RSA size is 3072 for
+            host keys and user keys, on the client also for the host keys of the servers it connects to
           - Key exchange offers the post-quantum hybrid algorithms (OpenSSH 9.9+ on the server, older clients fall back),
-            and Diffie-Hellman groups 16 and 18 when O(ssh_harden_crypto_post_quantum_required) is false
+            and Diffie-Hellman group 16 and ECDH NIST P-521 when O(ssh_harden_crypto_post_quantum_required) is false
           - Host key algorithms are offered only for the key types in O(ssh_host_keys), in order of preference
             ML-DSA-44 + Ed25519 (OpenSSH 10.6+), Ed25519, then RSA, each with its certificate variant for an optional
             `HostCertificate` in O(ssh_server_config_extra); ECDSA host keys are never offered
+          - User key algorithms (`PubkeyAcceptedAlgorithms`) are Ed25519, FIDO Ed25519 and RSA with SHA-512, each with
+            its certificate variant, and ML-DSA-44 + Ed25519 when an `mldsa44_ed25519` key is in O(ssh_host_keys)
+            (OpenSSH 10.6+, the default on Fedora 45+); ECDSA and FIDO ECDSA keys are never accepted, which locks out
+            such keys including older FIDO keys that only support ECDSA, so the role asserts that every key type in
+            O(ssh_authorized_keys) is accepted before changing anything, `cert-authority` entries included; issued
+            certificates and keys of unmanaged users cannot be checked
+          - CA signature algorithms (`CASignatureAlgorithms`) accepted by sshd on user certificates and by the client on
+            host certificates are the OpenSSH default minus ECDSA and FIDO ECDSA, leaving Ed25519, FIDO Ed25519 and
+            RSA certificate authorities; RSA with SHA-256 stays accepted as a common default of CAs
+          - The client accepts the host key algorithms of the same families from any server, removing ECDSA, security
+            key and RSA with SHA-256 algorithms from the OpenSSH default so that the known_hosts key types stay
+            preferred; the Fedora crypto-policies of the client are overridden for the keywords the role sets
         type: bool
         required: false
         default: true
@@ -152,13 +197,16 @@ argument_specs:
           - Whether to offer only post-quantum key exchange and host key algorithms in hardened SSH server cryptographic
             settings; drops Curve25519 and Diffie-Hellman key exchange, and Ed25519 and RSA host key algorithms
           - Requires O(ssh_harden_crypto) and an `mldsa44_ed25519` key in O(ssh_host_keys), OpenSSH 10.6+ on the server
-            and on every client including the Ansible controller; user key algorithms are not restricted
+            and on every client including the Ansible controller; user key algorithms keep the classical types
+          - The system-wide SSH client of the host follows the key exchange restriction (public services such as GitHub
+            support the hybrids), but keeps accepting classical host keys from other servers
           - List the ML-DSA host key next to the Ed25519 key for a while before enabling, so clients learn the new host
             key through `UpdateHostKeys`; verify from a fresh connection, the connectivity check of the role reuses the
             multiplexed connection of the controller and survives an sshd restart
           - Fedora and EL clients follow crypto-policies, whose `PubkeyAcceptedAlgorithms` also limits the host key
-            algorithms the client proposes; until the policy lists `ssh-mldsa44-ed25519`, such clients need
-            `PubkeyAcceptedAlgorithms +ssh-mldsa44-ed25519` in their ssh_config or a crypto-policies subpolicy
+            algorithms the client proposes; the client crypto drop-in of this role lists `ssh-mldsa44-ed25519`, other
+            clients need `PubkeyAcceptedAlgorithms +ssh-mldsa44-ed25519` in their ssh_config or a crypto-policies
+            subpolicy until the policy lists the algorithm
         type: bool
         required: false
         default: false
@@ -181,8 +229,9 @@ argument_specs:
 
       ssh_extra_packages:
         description:
-          - Nested list of additional SSH packages to install when O(ssh_manage_packages) is true
-          - Default is openssh-client(s); these extra packages are never uninstalled
+          - Nested list of additional SSH packages to install when O(ssh_manage_packages) is true,
+            regardless of O(ssh_server_disabled)
+          - Default is openssh-client(s), these extra packages are never uninstalled
         type: list
         elements: raw
         required: false

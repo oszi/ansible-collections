@@ -107,7 +107,105 @@
             fail_msg: "Unexpected failure: {{ ansible_failed_task.name }}: {{ ansible_failed_result }}"
             quiet: true
 
-    # The role never got past its assertions: the uninstall path's results still hold.
+    # Hardened crypto never accepts ECDSA user keys nor ECDSA certificate authorities; root is the ansible user,
+    # so the earlier assertions pass.
+    - name: Expect the authorized keys assertion to fail with ECDSA keys
+      block:
+        - name: Include the ssh role with an ECDSA key and an ECDSA CA in ssh_authorized_keys
+          ansible.builtin.include_role:
+            name: oszi.general.ssh
+            apply:
+              check_mode: true
+          vars:
+            ssh_server_disabled: false
+            ssh_manage_packages: false
+            ssh_authorized_keys:
+              root: |-
+                ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA placeholder
+                command="echo ignored,cert-authority",restrict ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAAAAAAA placeholder
+                cert-authority ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBAAAAAAA placeholder
+
+        - name: Fail if the role did not stop
+          ansible.builtin.fail:
+            msg: "The ssh role accepted ECDSA keys in ssh_authorized_keys with hardened crypto"
+      rescue:
+        - name: Assert the authorized keys assertion stopped the role
+          ansible.builtin.assert:
+            that:
+              - "ansible_failed_task.name == 'Assert that the authorized keys are accepted by hardened crypto'"
+              - "'ecdsa-sha2-nistp256' in ansible_failed_result.msg"
+              - "'ecdsa-sha2-nistp384' in ansible_failed_result.msg"
+              - "'ssh-ed25519' not in ansible_failed_result.msg"
+            fail_msg: "Unexpected failure: {{ ansible_failed_task.name }}: {{ ansible_failed_result }}"
+            quiet: true
+
+    # public exports the role vars, so the extraction task below can use ssh_authorized_key_type_regex.
+    - name: Accept supported authorized keys with options and comments containing key-like text
+      ansible.builtin.include_role:
+        name: oszi.general.ssh
+        tasks_from: asserts
+        public: true
+      vars:
+        ssh_server_disabled: false
+        ssh_authorized_keys:
+          root: |-
+            ssh-ed25519 AAAA backup AAAA-record
+            command="echo value AAAA",restrict ssh-ed25519 AAAA placeholder
+            # ecdsa-sha2-nistp256 AAAA retired-key
+              # restrict ecdsa-sha2-nistp384 AAAA retired-key
+
+    # CA keys of the accepted families pass regardless of the option position; only the assertions entrypoint is needed.
+    - name: Accept supported certificate authorities with different option positions
+      ansible.builtin.include_role:
+        name: oszi.general.ssh
+        tasks_from: asserts
+      vars:
+        ssh_server_disabled: false
+        ssh_authorized_keys:
+          root: |-
+            cert-authority ssh-ed25519 AAAA placeholder
+            cert-authority,restrict ssh-rsa AAAA placeholder
+            restrict,command="echo \"quoted\", text",cert-authority sk-ssh-ed25519@openssh.com AAAA placeholder
+
+    - name: Verify extraction of user key types from authorized_keys
+      ansible.builtin.assert:
+        that: "item.keys_text | regex_findall(ssh_authorized_key_type_regex) == item.types"
+        quiet: true
+      loop:
+        - keys_text: |-
+            ssh-ed25519 AAAA backup AAAA-record
+            ssh-rsa AAAA ecdsa-sha2-nistp256 AAAA
+            sk-ssh-ed25519@openssh.com AAAA placeholder
+            ecdsa-sha2-nistp521 AAAA placeholder
+          types: [ssh-ed25519, ssh-rsa, sk-ssh-ed25519@openssh.com, ecdsa-sha2-nistp521]
+        - keys_text: |-
+            command="echo value AAAA",restrict ssh-ed25519 AAAA placeholder
+            restrict,command="echo \"quoted\", cert-authority ecdsa-sha2-nistp256 AAAA" ssh-rsa AAAA placeholder
+            environment="NAME=cert-authority",no-pty sk-ssh-ed25519@openssh.com AAAA placeholder
+          types: [ssh-ed25519, ssh-rsa, sk-ssh-ed25519@openssh.com]
+        # cert-authority lines are extracted like user keys, whatever the option position or case.
+        - keys_text: |-
+            cert-authority ssh-ed25519 AAAA placeholder
+            cert-authority,restrict ecdsa-sha2-nistp256 AAAA placeholder
+            restrict,cert-authority,command="echo text" ssh-rsa AAAA placeholder
+            restrict,command="echo \"quoted\", text",cert-authority sk-ssh-ed25519@openssh.com AAAA placeholder
+            CERT-AUTHORITY ecdsa-sha2-nistp384 AAAA placeholder
+          types: [ssh-ed25519, ecdsa-sha2-nistp256, ssh-rsa, sk-ssh-ed25519@openssh.com, ecdsa-sha2-nistp384]
+        - keys_text: |-
+            # ecdsa-sha2-nistp256 AAAA retired-key
+              # restrict ecdsa-sha2-nistp384 AAAA retired-key
+
+          types: []
+        - keys_text: |-
+            command="echo ignored,cert-authority",restrict ecdsa-sha2-nistp256 AAAA placeholder
+            environment="NAME=cert-authority" sk-ecdsa-sha2-nistp256@openssh.com AAAA placeholder
+          types: [ecdsa-sha2-nistp256, sk-ecdsa-sha2-nistp256@openssh.com]
+        - keys_text: '  restrict,command="echo \\"quoted\" value AAAA" ssh-ed25519 AAAA placeholder'
+          types: [ssh-ed25519]
+        - keys_text: "\tno-pty\tssh-ed25519\tAAAA placeholder\r\nssh-rsa AAAA placeholder"  # noqa: no-tabs
+          types: [ssh-ed25519, ssh-rsa]
+
+    # Only the assertions ran: the uninstall path's results still hold.
     - name: Stat sshd_config after the check-mode runs
       ansible.builtin.stat:
         path: "/etc/ssh/sshd_config"

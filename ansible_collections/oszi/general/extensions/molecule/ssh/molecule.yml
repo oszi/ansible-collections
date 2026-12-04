@@ -1,30 +1,81 @@
 ---
 # Molecule scenario for oszi.general.ssh with the defaults; shared settings come from ../config.yml.
 # The container guard sets ssh_server_disabled, so the role removes openssh-server, which prepare installs
-# first, and deletes the overridable sshd_config. Host keys and the client package stay.
+# first, and deletes the overridable sshd_config. Host keys stay, the client package is installed, and the
+# client drop-in is written: ssh -G shows the hardened crypto and the global settings, while the
+# distribution settings the drop-in does not touch survive. Fedora's crypto-policies live in a Match final
+# block, so the drop-in wins without replacing /etc/ssh/ssh_config; the default host keys include ML-DSA
+# on Fedora, so the accepted user key algorithms include it there (OpenSSH 10.6+). The global settings are
+# the role default of ssh_client_config_extra, loaded from the defaults file rather than copied here.
 # verify.yml also drives the role's lockout assertions in check mode.
-# Group_vars replace lists as a whole, so the command list is built from _common and _distro parts.
+# Group_vars replace lists as a whole, so the command list is built from _common, _extra and _distro parts.
 provisioner:
   inventory:
     group_vars:
       all:
         molecule_prepare_packages: [openssh-server]
+        molecule_verify_role_defaults_file: "${MOLECULE_PROJECT_DIRECTORY}/roles/ssh/defaults/main.yml"
         molecule_verify_paths:
           - {path: /etc/ssh/sshd_config, state: absent}
           - {path: /etc/ssh/authorized_keys.d, state: absent}
           # Pre-existing host keys are left alone.
           - {path: /etc/ssh/ssh_host_ed25519_key, mode: "0600", owner: root}
-        molecule_verify_commands: "{{ molecule_verify_commands_common + molecule_verify_commands_distro }}"
+          # The extra lines are written verbatim.
+          - path: /etc/ssh/ssh_config.d/10-ansible-managed.conf
+            mode: "0644"
+            owner: root
+            group: root
+            lines: "{{ (molecule_role_defaults.ssh_client_config_extra | trim).splitlines() }}"
+        molecule_verify_commands: "{{ molecule_verify_commands_common + molecule_verify_commands_extra
+          + molecule_verify_commands_distro }}"
+        # Every line of ssh_client_config_extra is in effect; ssh -G prints keywords in lower case.
+        molecule_verify_commands_extra: >-
+          {{ (molecule_role_defaults.ssh_client_config_extra | trim).splitlines()
+          | map('regex_replace', '^(.*)$$', 'ssh -G localhost | grep -Fxi "\1"')
+          | map('community.general.dict_kv', 'cmd') }}
         molecule_verify_commands_common:
           - {cmd: "! command -v sshd"}
-        molecule_verify_packages:
-          absent: [openssh-server]
+          # The distribution ssh_config is kept, with its include of the drop-ins; the crypto settings sit in a Host * block.
+          - {cmd: "grep -Fx 'Include /etc/ssh/ssh_config.d/*.conf' /etc/ssh/ssh_config"}
+          - {cmd: "grep -c '^Host \\*$$' /etc/ssh/ssh_config.d/10-ansible-managed.conf", stdout: "1"}
+          # Effective client configuration as ssh -G reports it: hardened crypto with the classical fallbacks, no ECDSA.
+          - {cmd: "ssh -G localhost | grep -Fx 'ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com'"}
+          - {cmd: "ssh -G localhost | grep -Fx 'macs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com'"}
+          - cmd: "ssh -G localhost | grep -Fx 'kexalgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,\
+              sntrup761x25519-sha512@openssh.com,diffie-hellman-group16-sha512,ecdh-sha2-nistp521'"
+          - {cmd: "ssh -G localhost | grep -Fx 'requiredrsasize 3072'"}
+          # The OpenSSH default CA signature algorithms minus the removed ECDSA and FIDO ECDSA ones.
+          - cmd: "ssh -G localhost | grep -Fx 'casignaturealgorithms ssh-ed25519,sk-ssh-ed25519@openssh.com,\
+              rsa-sha2-512,rsa-sha2-256'"
+          - {cmd: "ssh -G localhost | grep -Fx 'rekeylimit 1073741824 3600'"}
       redhat:
         # The unit files go with the package.
+        molecule_verify_packages:
+          present: [openssh-clients]
+          absent: [openssh-server]
         molecule_verify_commands_distro:
           - {cmd: "systemctl show --property=LoadState --value sshd.service", stdout: "not-found"}
           - {cmd: "systemctl show --property=LoadState --value sshd.socket", stdout: "not-found"}
+          # Fedora's own drop-in survives, and ML-DSA user keys and host keys are accepted despite crypto-policies.
+          - {cmd: "ssh -G localhost | grep -Fx 'forwardx11trusted yes'"}
+          - cmd: "ssh -G localhost | grep -Fx 'pubkeyacceptedalgorithms ssh-mldsa44-ed25519,ssh-mldsa44-ed25519-cert,\
+              ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,\
+              sk-ssh-ed25519-cert-v01@openssh.com,rsa-sha2-512,rsa-sha2-512-cert-v01@openssh.com'"
+          # The OpenSSH 10.6 default host key algorithms minus the removed ECDSA, security key and RSA SHA-256 ones.
+          - cmd: "ssh -G localhost | grep -Fx 'hostkeyalgorithms ssh-ed25519-cert-v01@openssh.com,\
+              rsa-sha2-512-cert-v01@openssh.com,ssh-mldsa44-ed25519-cert,ssh-ed25519,rsa-sha2-512,ssh-mldsa44-ed25519'"
       debian:
+        molecule_verify_packages:
+          present: [openssh-client]
+          absent: [openssh-server]
         molecule_verify_commands_distro:
           - {cmd: "systemctl show --property=LoadState --value ssh.service", stdout: "not-found"}
           - {cmd: "systemctl show --property=LoadState --value ssh.socket", stdout: "not-found"}
+          # Debian's Host * block survives; OpenSSH 10.0 and 10.2 predate ML-DSA.
+          - {cmd: "ssh -G localhost | grep -Fx 'sendenv LC_*'"}
+          - cmd: "ssh -G localhost | grep -Fx 'pubkeyacceptedalgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,\
+              sk-ssh-ed25519@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com,rsa-sha2-512,\
+              rsa-sha2-512-cert-v01@openssh.com'"
+          # The OpenSSH 10.0 and 10.2 default host key algorithms minus the removed ones.
+          - cmd: "ssh -G localhost | grep -Fx 'hostkeyalgorithms ssh-ed25519-cert-v01@openssh.com,\
+              rsa-sha2-512-cert-v01@openssh.com,ssh-ed25519,rsa-sha2-512'"

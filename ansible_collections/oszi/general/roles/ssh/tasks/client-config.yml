@@ -1,0 +1,28 @@
+---
+# The distribution ssh_config is kept; it includes /etc/ssh/ssh_config.d/*.conf first on every supported
+# distribution, and ssh keeps the first value of a keyword, so the drop-in overrides only what it sets.
+
+- name: Ensure the ssh_config.d directory exists
+  when: ssh_client_config_enabled
+  ansible.builtin.file:
+    path: "{{ ssh_client_config_path | dirname }}"
+    state: "directory"
+    owner: "root"
+    group: "root"
+    mode: "0755"
+
+- name: Install the ssh client config drop-in
+  when: ssh_client_config_enabled and (ssh_client_config_extra is truthy or ssh_harden_crypto)
+  ansible.builtin.template:
+    src: "etc/ssh/ssh_config.d/10-ansible-managed.conf.j2"
+    dest: "{{ ssh_client_config_path }}"
+    owner: "root"
+    group: "root"
+    mode: "0644"
+    validate: "ssh -G -F %s localhost"
+
+- name: Ensure the ssh client config drop-in is absent
+  when: not ssh_client_config_enabled or (ssh_client_config_extra is not truthy and not ssh_harden_crypto)
+  ansible.builtin.file:
+    path: "{{ ssh_client_config_path }}"
+    state: "absent"

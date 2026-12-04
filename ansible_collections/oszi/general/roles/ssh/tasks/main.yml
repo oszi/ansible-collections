@@ -9,7 +9,18 @@
     - name: Include SSH server installation tasks
       when: ssh_manage_packages
       ansible.builtin.include_tasks:
-        file: "{{ (not ssh_server_disabled) | ternary('install', 'uninstall') }}.yml"
+        file: "server-{{ (not ssh_server_disabled) | ternary('install', 'uninstall') }}.yml"
+
+    # The client packages are independent of the server and never uninstalled.
+    - name: Ensure SSH extra packages are installed
+      when: ssh_manage_packages and ssh_extra_packages | flatten is truthy
+      ansible.builtin.package:
+        name: "{{ ssh_extra_packages | flatten }}"
+        state: "present"
+
+    - name: Import SSH client config tasks
+      ansible.builtin.import_tasks:
+        file: client-config.yml
 
     - name: Include SSH authorized_keys tasks
       when: ssh_authorized_keys_enabled

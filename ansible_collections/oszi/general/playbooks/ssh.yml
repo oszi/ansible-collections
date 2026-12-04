@@ -1,5 +1,5 @@
 ---
-- name: Configure the SSH server on Linux
+- name: Configure the OpenSSH server and client on Linux
   hosts: all
   become: true
   gather_facts: false
