@@ -17,6 +17,24 @@
           - "python_version"
       tags: [facts]
 
+    - name: Gather SSH version
+      ansible.builtin.shell: |
+        set -o pipefail
+        if [[ -x /usr/sbin/sshd ]]; then
+          /usr/sbin/sshd -V 2>&1
+        elif command -v ssh >/dev/null 2>&1; then
+          echo "$(ssh -V 2>&1) (client)"
+        else
+          echo "absent"
+        fi
+      args:
+        executable: "/bin/bash"
+      changed_when: false
+      check_mode: false
+      no_log: true
+      register: _ssh_version
+      tags: [facts]
+
     - name: Print distribution and python facts
       ansible.builtin.debug:
         msg:
@@ -25,6 +43,7 @@
           kernel: "{{ ansible_facts.kernel }} {{ ansible_facts.kernel_version }}"
           python_executable: "{{ ansible_facts.python.executable }}"
           python_version: "{{ ansible_facts.python_version }}"
+          ssh_version: "{{ _ssh_version.stdout }}"
       tags: [facts]
 
     - name: Gather container system versions
