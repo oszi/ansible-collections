@@ -81,6 +81,12 @@ provisioner:
           - {cmd: "dnf --dump-repo-config=fedora | grep -Fx 'countme = 0'"}
           - {cmd: "dnf --dump-repo-config=fedora,fedora-debuginfo,fedora-source | grep -cFx 'name = Fedora override'", stdout: "3"}
       debian:
+        # Default-disabled backports must remove only their owned files.
+        molecule_prepare_seed_files:
+          - path: /etc/apt/sources.list.d/ansible-managed-backports.sources
+            content: "# Owned backports source cleanup fixture\n"
+          - path: /etc/apt/preferences.d/ansible-managed-backports
+            content: "# Owned backports preferences cleanup fixture\n"
         # Ubuntu hosts are in the debian group too: the _distro parts are keyed by distribution and selected
         # by group membership, not by the alphabetical precedence of the ubuntu group over debian.
         molecule_distro: "{{ 'ubuntu' if 'ubuntu' in group_names else 'debian' }}"
@@ -98,6 +104,8 @@ provisioner:
         molecule_verify_paths:
           - {path: /etc/apt/apt.conf.d, state: directory, mode: "0755", owner: root, group: root}
           - {path: /etc/apt/apt.conf.d/99-ansible-managed.conf, mode: "0644", owner: root, group: root}
+          - {path: /etc/apt/sources.list.d/ansible-managed-backports.sources, state: absent}
+          - {path: /etc/apt/preferences.d/ansible-managed-backports, state: absent}
         molecule_verify_commands: "{{ molecule_verify_commands_common + molecule_verify_commands_distro[molecule_distro] }}"
         molecule_verify_commands_common:
           - {cmd: "command -v file less"}

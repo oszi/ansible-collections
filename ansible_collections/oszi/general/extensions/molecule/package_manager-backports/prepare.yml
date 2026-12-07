@@ -1,0 +1,22 @@
+---
+- name: Import the shared prepare playbook
+  ansible.builtin.import_playbook: oszi.utils.molecule.prepare
+
+- name: Record installed Debian packages
+  hosts: debian
+  gather_facts: false
+  tasks:
+    - name: Query installed package versions
+      ansible.builtin.command:
+        argv: [dpkg-query, -W]
+      register: _package_manager_packages_result
+      changed_when: false
+      check_mode: false
+
+    - name: Save installed package versions
+      ansible.builtin.copy:
+        dest: /tmp/molecule-backports-packages
+        content: "{{ _package_manager_packages_result.stdout }}\n"
+        owner: root
+        group: root
+        mode: "0600"

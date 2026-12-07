@@ -1,0 +1,25 @@
+---
+# Official backports only; policy fixtures in verify use isolated local APT state and never install packages.
+# Debian writes the managed source by default, Ubuntu uses its shipped backports source.
+provisioner:
+  inventory:
+    group_vars:
+      all:
+        package_manager_apt_backports_enabled: true
+        package_manager_apt_backports_packages: ["openssh-*"]
+      debian:
+        # Exercise a mirror override on Debian; Ubuntu ignores the value without a managed source.
+        package_manager_apt_backports_baseurl: "https://ftp.debian.org/debian"
+        molecule_verify_paths:
+          - path: /etc/apt/preferences.d/ansible-managed-backports
+            mode: "0644"
+            owner: root
+            group: root
+            lines:
+              - "Package: openssh-*"
+              - "Pin-Priority: 500"
+        molecule_verify_commands:
+          # The release pin must name a field of the real backports Release file, as listed by apt-cache policy.
+          - cmd: >-
+              pin="$$(sed -n 's/^Pin: release //p' /etc/apt/preferences.d/ansible-managed-backports)";
+              apt-cache policy | grep -E "^ +release .*[ ,]$${pin}(,|$$)"

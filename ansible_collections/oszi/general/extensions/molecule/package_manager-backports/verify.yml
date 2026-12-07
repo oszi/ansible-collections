@@ -1,0 +1,195 @@
+---
+- name: Import the shared verify playbook
+  ansible.builtin.import_playbook: oszi.utils.molecule.verify
+
+- name: Verify apt backports policy and reconciliation
+  hosts: debian
+  gather_facts: false
+  tasks:
+    - name: Import distribution facts
+      ansible.builtin.import_role:
+        name: oszi.utils.facts
+
+    - name: Verify candidates with isolated apt metadata
+      ansible.builtin.script:
+        cmd: "verify_policy.py /etc/apt/preferences.d/ansible-managed-backports
+          {{ ansible_facts.distribution | quote }} {{ ansible_facts.distribution_release | quote }}"
+        executable: python3
+      changed_when: false
+
+    - name: Read managed source if present
+      ansible.builtin.stat:
+        path: /etc/apt/sources.list.d/ansible-managed-backports.sources
+      register: _package_manager_source_stat_result
+
+    # The role default manages the source on Debian only; Ubuntu ships backports in its default sources.
+    - name: Assert the distribution default for source management
+      ansible.builtin.assert:
+        that: _package_manager_source_stat_result.stat.exists == (ansible_facts.distribution == 'Debian')
+
+    - name: Verify managed source signing and metadata
+      when: _package_manager_source_stat_result.stat.exists
+      block:
+        - name: Read managed source
+          ansible.builtin.slurp:
+            src: /etc/apt/sources.list.d/ansible-managed-backports.sources
+          register: _package_manager_source_content_result
+
+        - name: Assert managed source metadata
+          ansible.builtin.assert:
+            that:
+              - _package_manager_source_stat_result.stat.mode == '0644'
+              - _package_manager_source_stat_result.stat.pw_name == 'root'
+              - "'URIs: ' + package_manager_apt_backports_baseurl
+                in _package_manager_source_content_result.content | b64decode"
+              - "'Signed-By: /usr/share/keyrings/' + ansible_facts.distribution | lower + '-archive-keyring.gpg'
+                in _package_manager_source_content_result.content | b64decode"
+              - "'Suites: ' + ansible_facts.distribution_release + '-backports'
+                in _package_manager_source_content_result.content | b64decode"
+
+        # Provide an external source before switching off repository management on Debian too.
+        - name: Seed equivalent externally managed legacy source
+          ansible.builtin.copy:
+            dest: /etc/apt/sources.list.d/molecule-backports.list
+            content: >-
+              deb [signed-by=/usr/share/keyrings/{{ ansible_facts.distribution | lower }}-archive-keyring.gpg]
+              {{ package_manager_apt_backports_baseurl }} {{ ansible_facts.distribution_release }}-backports main
+            owner: root
+            group: root
+            mode: "0644"
+
+    - name: Select externally provided backports
+      ansible.builtin.set_fact:
+        package_manager_apt_backports_manage_repository: false
+
+    - name: Apply preferences using externally provided backports
+      ansible.builtin.include_role:
+        name: oszi.general.package_manager
+      vars:
+        # Repository settings are irrelevant when using an externally configured source.
+        package_manager_apt_backports_baseurl: unused
+        package_manager_apt_backports_components: []
+
+    - name: Check that no duplicate managed source remains
+      ansible.builtin.stat:
+        path: /etc/apt/sources.list.d/ansible-managed-backports.sources
+      register: _package_manager_duplicate_result
+
+    - name: Assert only externally managed sources remain
+      ansible.builtin.assert:
+        that: not _package_manager_duplicate_result.stat.exists
+
+    - name: Read external apt source files before lifecycle checks
+      ansible.builtin.find:
+        paths: /etc/apt/sources.list.d
+        get_checksum: true
+        checksum_algorithm: sha256
+      register: _package_manager_external_sources_before_result
+
+    - name: Check disabling without modifying the host
+      ansible.builtin.include_role:
+        name: oszi.general.package_manager
+        apply:
+          check_mode: true
+      vars:
+        package_manager_apt_backports_enabled: false
+
+    - name: Check preferences still exist after check mode
+      ansible.builtin.stat:
+        path: /etc/apt/preferences.d/ansible-managed-backports
+      register: _package_manager_check_mode_result
+
+    - name: Assert check mode kept preferences
+      ansible.builtin.assert:
+        that: _package_manager_check_mode_result.stat.exists
+
+    - name: Clear package preference selection
+      ansible.builtin.include_role:
+        name: oszi.general.package_manager
+      vars:
+        package_manager_apt_backports_packages: []
+
+    - name: Check empty selection removed preferences
+      ansible.builtin.stat:
+        path: /etc/apt/preferences.d/ansible-managed-backports
+      register: _package_manager_empty_selection_result
+
+    - name: Assert preferences were removed
+      ansible.builtin.assert:
+        that: not _package_manager_empty_selection_result.stat.exists
+
+    - name: Restore selected package preferences
+      ansible.builtin.include_role:
+        name: oszi.general.package_manager
+
+    - name: Seed a disabled owned source for cleanup
+      ansible.builtin.copy:
+        dest: /etc/apt/sources.list.d/ansible-managed-backports.sources
+        content: "# Owned source cleanup fixture\n"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Disable backports management
+      ansible.builtin.include_role:
+        name: oszi.general.package_manager
+      vars:
+        package_manager_apt_backports_enabled: false
+
+    - name: Inspect owned files after disabling
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - /etc/apt/sources.list.d/ansible-managed-backports.sources
+        - /etc/apt/preferences.d/ansible-managed-backports
+      register: _package_manager_disabled_files_result
+
+    - name: Assert disabled cleanup
+      ansible.builtin.assert:
+        that: _package_manager_disabled_files_result.results | selectattr('stat.exists') | list | length == 0
+
+    - name: Read external apt source files after lifecycle checks
+      ansible.builtin.find:
+        paths: /etc/apt/sources.list.d
+        get_checksum: true
+        checksum_algorithm: sha256
+      register: _package_manager_external_sources_after_result
+
+    - name: Assert external sources were preserved
+      ansible.builtin.assert:
+        that: _package_manager_external_sources_before_result.files | items2dict(key_name='path', value_name='checksum') ==
+          _package_manager_external_sources_after_result.files | items2dict(key_name='path', value_name='checksum')
+
+    - name: Exercise invalid package selectors
+      ansible.builtin.include_tasks: tasks/invalid-selector.yml
+      loop: ["openssh-client\nPin-Priority: 1001", "openssh-client ", "src:openssh", "[openssh]", ""]
+      loop_control:
+        loop_var: _package_manager_invalid_selector
+
+    - name: Verify failed metadata refreshes remain retryable
+      ansible.builtin.include_tasks: tasks/refresh-failure.yml
+      loop:
+        - {name: create, source_present: false, enabled: true, manage_repository: true}
+        - {name: replace, source_present: true, enabled: true, manage_repository: true}
+        - {name: disable, source_present: true, enabled: false, manage_repository: true}
+        - {name: external, source_present: true, enabled: true, manage_repository: false}
+      loop_control:
+        loop_var: _package_manager_backports_failure_case
+        label: "{{ _package_manager_backports_failure_case.name }}"
+
+    - name: Query package versions after policy changes
+      ansible.builtin.command:
+        argv: [dpkg-query, -W]
+      register: _package_manager_packages_after_result
+      changed_when: false
+      check_mode: false
+
+    - name: Read original package versions
+      ansible.builtin.slurp:
+        src: /tmp/molecule-backports-packages
+      register: _package_manager_packages_before_result
+
+    - name: Assert policy setup did not install or upgrade packages
+      ansible.builtin.assert:
+        that: _package_manager_packages_after_result.stdout ==
+          (_package_manager_packages_before_result.content | b64decode | trim)

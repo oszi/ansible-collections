@@ -6,6 +6,7 @@ argument_specs:
       - Configures apt.conf.d and dnf.conf [main] options
       - Writes dnf5 repository overrides to /etc/dnf/repos.override.d
       - Replaces regexp patterns in distro-shipped repo files
+      - Optionally enables official Debian/Ubuntu backports and sets preferences for selected packages
       - Installs and removes extra distribution packages
     author:
       - "David O. (oszi.dev)"
@@ -24,6 +25,64 @@ argument_specs:
           - Values are auto-quoted, use lower-case string for booleans; trailing semicolon is added
         type: dict
         required: false
+
+      package_manager_apt_backports_enabled:
+        description:
+          - Whether to enable official backports for the host's Debian or Ubuntu release; ignored on other distributions
+          - Manages package preferences and optionally a dedicated source; see O(package_manager_apt_backports_manage_repository)
+          - Managed sources use the installed distribution archive keyring; repository and signature errors are fatal
+          - A failed metadata refresh restores the previous managed source so the next run retries the source change
+          - Disabling removes only this role's backports source and preferences, without downgrading packages or
+            changing externally managed sources; O(package_manager_disabled) skips this reconciliation too
+          - Configures APT only; run this entrypoint before the update entrypoint to upgrade installed packages
+        type: bool
+        default: false
+
+      package_manager_apt_backports_manage_repository:
+        description:
+          - Whether to write ansible-managed-backports.sources when O(package_manager_apt_backports_enabled) is true
+          - Defaults to true on Debian and false on Ubuntu, which ships backports in its default sources
+          - Set false if backports is already configured; existing sources are neither inspected nor modified,
+            and must provide the host release's backports suite and desired components
+          - When false, removes any source previously created by this role and manages only package preferences
+          - When true, ensure an equivalent source is not configured elsewhere to avoid duplicate APT sources
+        type: bool
+
+      package_manager_apt_backports_packages:
+        description:
+          - Binary package names or simple globs using * and ? to give priority 500 in the release's backports suite
+          - With standard APT priorities, newer backports win and normal distribution packages remain candidates;
+            existing administrator preferences or APT::Default-Release can override this policy
+          - Does not install matching packages or change unrelated package priorities; an empty list removes the
+            managed preferences file. Already installed backports retain APT's normal upgrade behavior
+          - Include related packages with exact-version dependencies; backports need not provide the latest upstream
+            version or a particular algorithm. Missing backported packages use normal distribution candidates
+          - |-
+            Example for OpenSSH, including its client, server, SFTP and common packages:
+            ```yaml
+            package_manager_apt_backports_enabled: true
+            package_manager_apt_backports_packages: ["openssh-*"]
+            ```
+          - The release pin follows the distribution's archive layout, Codename on Debian and Suite on Ubuntu
+        type: list
+        elements: str
+        default: []
+
+      package_manager_apt_backports_components:
+        description:
+          - Archive components in the managed source; ignored when O(package_manager_apt_backports_manage_repository) is false
+          - Must be nonempty when managing the source
+        type: list
+        elements: str
+        default: [main]
+
+      package_manager_apt_backports_baseurl:
+        description:
+          - HTTP(S) archive URL for the managed source; ignored when O(package_manager_apt_backports_manage_repository) is false
+          - Defaults to https://deb.debian.org/debian for Debian, https://archive.ubuntu.com/ubuntu for x86 Ubuntu,
+            and https://ports.ubuntu.com/ubuntu-ports for other Ubuntu architectures
+          - Mirrors must provide the host release's backports suite signed by the distribution archive keyring
+        type: str
 
       package_manager_dnf_conf:
         description:

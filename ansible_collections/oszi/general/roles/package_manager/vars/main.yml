@@ -2,6 +2,14 @@
 # Target file for package_manager_apt_conf options:
 package_manager_apt_conf_path: "/etc/apt/apt.conf.d/99-ansible-managed.conf"
 
+package_manager_apt_backports_repo_path: "/etc/apt/sources.list.d/ansible-managed-backports.sources"
+package_manager_apt_backports_preferences_path: "/etc/apt/preferences.d/ansible-managed-backports"
+package_manager_apt_backports_suite: "{{ ansible_facts.distribution_release }}-backports"
+# Debian names the backports pocket in Codename (n=trixie-backports; Suite is stable-backports),
+# Ubuntu in Suite (a=noble-backports; Codename stays noble), so the release pin differs per distribution:
+package_manager_apt_backports_pin: "{{ ('n=' if ansible_facts.distribution == 'Debian' else 'a=') ~ package_manager_apt_backports_suite }}"
+package_manager_apt_backports_keyring_path: "/usr/share/keyrings/{{ ansible_facts.distribution | lower }}-archive-keyring.gpg"
+
 # Target file for package_manager_dnf_conf [main] options:
 package_manager_dnf_conf_path: "/etc/dnf/dnf.conf"
 

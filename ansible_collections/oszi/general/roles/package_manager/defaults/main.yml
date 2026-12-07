@@ -7,6 +7,17 @@ package_manager_disabled: false
 # Acquire::Retries: 3
 package_manager_apt_conf: {}
 
+# Enable official backports and prefer newer versions of selected binary packages?
+# This only configures APT; use the update entrypoint to upgrade installed packages.
+package_manager_apt_backports_enabled: false
+# Write a dedicated backports source? Ubuntu ships backports in its default sources, Debian does not.
+package_manager_apt_backports_manage_repository: "{{ ansible_facts.distribution == 'Debian' }}"
+package_manager_apt_backports_packages: []  # For OpenSSH: ["openssh-*"]
+package_manager_apt_backports_components: [main]
+package_manager_apt_backports_baseurl: "{{ 'https://deb.debian.org/debian' if ansible_facts.distribution == 'Debian'
+  else 'https://archive.ubuntu.com/ubuntu' if ansible_facts.architecture in ['x86_64', 'i386', 'i686']
+  else 'https://ports.ubuntu.com/ubuntu-ports' }}"
+
 # Dict of dnf options to set in the [main] section of package_manager_dnf_conf_path:
 # max_parallel_downloads: 10
 # defaultyes: true

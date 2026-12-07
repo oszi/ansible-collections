@@ -1,0 +1,110 @@
+---
+- name: Inspect managed apt backports source before reconciliation
+  ansible.builtin.stat:
+    path: "{{ package_manager_apt_backports_repo_path }}"
+  register: _package_manager_apt_backports_previous_stat_result
+
+- name: Read managed apt backports source before reconciliation
+  when: _package_manager_apt_backports_previous_stat_result.stat.exists
+  ansible.builtin.slurp:
+    src: "{{ package_manager_apt_backports_repo_path }}"
+  register: _package_manager_apt_backports_previous_content_result
+
+- name: Configure enabled apt backports
+  when: package_manager_apt_backports_enabled
+  block:
+    - name: Assert valid apt backports settings
+      ansible.builtin.assert:
+        that:
+          - ansible_facts.distribution_release is match('^[a-z][a-z0-9-]*\Z')
+          - package_manager_apt_backports_packages | reject('match', '^[a-z0-9*?][a-z0-9+.*?-]*\Z') | list | length == 0
+        fail_msg: "Backports requires a release codename and binary package names/globs."
+
+    - name: Assert valid apt backports repository settings
+      when: package_manager_apt_backports_manage_repository
+      ansible.builtin.assert:
+        that:
+          - package_manager_apt_backports_baseurl is match('^https?://[^\s#]+\Z')
+          - package_manager_apt_backports_components | length > 0
+          - package_manager_apt_backports_components | reject('match', '^[a-z0-9][a-z0-9-]*\Z') | list | length == 0
+        fail_msg: "The managed backports repository requires an HTTP(S) archive URL and a nonempty component list."
+
+    - name: Ensure apt backports configuration directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+      loop: >-
+        {{ ([package_manager_apt_backports_repo_path | dirname] if package_manager_apt_backports_manage_repository else [])
+        + ([package_manager_apt_backports_preferences_path | dirname] if package_manager_apt_backports_packages is truthy else []) }}
+
+    - name: Install managed apt backports source
+      when: package_manager_apt_backports_manage_repository
+      ansible.builtin.copy:
+        dest: "{{ package_manager_apt_backports_repo_path }}"
+        content: |
+          Types: deb
+          URIs: {{ package_manager_apt_backports_baseurl }}
+          Suites: {{ package_manager_apt_backports_suite }}
+          Components: {{ package_manager_apt_backports_components | unique | sort | join(' ') }}
+          Signed-By: {{ package_manager_apt_backports_keyring_path }}
+        owner: root
+        group: root
+        mode: "0644"
+      register: _package_manager_apt_backports_repo_result
+
+    - name: Install apt backports package preferences
+      when: package_manager_apt_backports_packages is truthy
+      ansible.builtin.copy:
+        dest: "{{ package_manager_apt_backports_preferences_path }}"
+        content: |
+          Package: {{ package_manager_apt_backports_packages | unique | sort | join(' ') }}
+          Pin: release {{ package_manager_apt_backports_pin }}
+          Pin-Priority: 500
+        owner: root
+        group: root
+        mode: "0644"
+
+- name: Remove unused managed apt backports source
+  when: not package_manager_apt_backports_enabled or not package_manager_apt_backports_manage_repository
+  ansible.builtin.file:
+    path: "{{ package_manager_apt_backports_repo_path }}"
+    state: absent
+  register: _package_manager_apt_backports_cleanup_result
+
+- name: Remove unused managed apt backports preferences
+  when: not package_manager_apt_backports_enabled or package_manager_apt_backports_packages is falsy
+  ansible.builtin.file:
+    path: "{{ package_manager_apt_backports_preferences_path }}"
+    state: absent
+
+- name: Refresh apt metadata after backports source changes
+  # Skipped tasks register too, so both results are always defined here.
+  when: _package_manager_apt_backports_repo_result is changed or _package_manager_apt_backports_cleanup_result is changed
+  block:
+    - name: Update apt metadata for backports
+      ansible.builtin.apt:
+        update_cache: true
+
+  # Restoring the source makes the next run detect the change again, including source removal.
+  rescue:
+    - name: Restore previous managed apt backports source
+      when: _package_manager_apt_backports_previous_stat_result.stat.exists
+      ansible.builtin.copy:
+        dest: "{{ package_manager_apt_backports_repo_path }}"
+        content: "{{ _package_manager_apt_backports_previous_content_result.content | b64decode }}"
+        owner: "{{ _package_manager_apt_backports_previous_stat_result.stat.uid }}"
+        group: "{{ _package_manager_apt_backports_previous_stat_result.stat.gid }}"
+        mode: "{{ _package_manager_apt_backports_previous_stat_result.stat.mode }}"
+
+    - name: Remove newly created managed apt backports source
+      when: not _package_manager_apt_backports_previous_stat_result.stat.exists
+      ansible.builtin.file:
+        path: "{{ package_manager_apt_backports_repo_path }}"
+        state: absent
+
+    - name: Report apt backports metadata refresh failure
+      ansible.builtin.fail:
+        msg: "APT metadata refresh failed; restored the previous managed backports source: {{ ansible_failed_result.msg }}"

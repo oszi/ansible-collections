@@ -24,6 +24,11 @@
       ansible.builtin.include_tasks:
         file: repo-replacements.yml
 
+    - name: Include apt backports tasks
+      when: not package_manager_disabled and ansible_facts.distribution in ['Debian', 'Ubuntu']
+      ansible.builtin.include_tasks:
+        file: config/apt-backports.yml
+
     - name: Include system packages tasks
       when: not package_manager_disabled
       ansible.builtin.include_tasks:

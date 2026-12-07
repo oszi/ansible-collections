@@ -1,0 +1,40 @@
+---
+- name: Expect a metadata refresh failure on each attempt
+  block:
+    - name: Reconcile backports with metadata refresh forced to fail
+      ansible.builtin.include_role:
+        name: oszi.general.package_manager
+        apply:
+          module_defaults:
+            # Zero attempts fails the refresh without contacting a repository.
+            ansible.builtin.apt:
+              update_cache_retries: 0
+      vars:
+        package_manager_apt_backports_enabled: "{{ _package_manager_backports_failure_case.enabled }}"
+        package_manager_apt_backports_manage_repository: "{{ _package_manager_backports_failure_case.manage_repository }}"
+
+    - name: Fail if the metadata refresh was skipped
+      ansible.builtin.fail:
+        msg: "Backports reconciliation succeeded despite a forced metadata refresh failure"
+
+  rescue:
+    - name: Assert the metadata refresh failure remains fatal
+      ansible.builtin.assert:
+        that:
+          - ansible_failed_task.name == 'Report apt backports metadata refresh failure'
+          - "'Failed to update apt cache' in ansible_failed_result.msg"
+
+- name: Inspect the source after the failed refresh
+  ansible.builtin.stat:
+    path: /etc/apt/sources.list.d/ansible-managed-backports.sources
+  register: _package_manager_backports_restored_result
+
+- name: Assert the previous source state was restored
+  ansible.builtin.assert:
+    that:
+      - _package_manager_backports_restored_result.stat.exists == _package_manager_backports_failure_case.source_present
+      - not _package_manager_backports_failure_case.source_present or
+        (_package_manager_backports_restored_result.stat.checksum == '# Previous managed backports source\n' | hash('sha1')
+        and _package_manager_backports_restored_result.stat.mode == '0600'
+        and _package_manager_backports_restored_result.stat.pw_name == 'root'
+        and _package_manager_backports_restored_result.stat.gr_name == 'root')

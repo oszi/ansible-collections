@@ -1,0 +1,3 @@
+---
+- name: Import the package_manager playbook
+  ansible.builtin.import_playbook: oszi.general.package_manager

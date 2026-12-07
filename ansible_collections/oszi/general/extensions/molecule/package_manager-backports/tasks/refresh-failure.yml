@@ -1,0 +1,23 @@
+---
+- name: Seed the previous managed source
+  when: _package_manager_backports_failure_case.source_present
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/ansible-managed-backports.sources
+    content: "# Previous managed backports source\n"
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Retry the same source change after refresh failure
+  ansible.builtin.include_tasks: refresh-failure-attempt.yml
+  loop: [1, 2]
+  loop_control:
+    loop_var: _package_manager_backports_attempt
+
+- name: Remove refresh failure fixtures
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/apt/sources.list.d/ansible-managed-backports.sources
+    - /etc/apt/preferences.d/ansible-managed-backports

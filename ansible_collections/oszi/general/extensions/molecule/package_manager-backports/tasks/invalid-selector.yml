@@ -1,0 +1,18 @@
+---
+- name: Reject malformed package selectors
+  block:
+    - name: Apply invalid package selector
+      ansible.builtin.include_role:
+        name: oszi.general.package_manager
+        apply:
+          check_mode: true
+      vars:
+        package_manager_apt_backports_packages: ["{{ _package_manager_invalid_selector }}"]
+
+    - name: Fail if the invalid selector was accepted
+      ansible.builtin.fail:
+        msg: "Expected backports selector validation to fail"
+  rescue:
+    - name: Assert backports settings validation failed
+      ansible.builtin.assert:
+        that: ansible_failed_task.name == 'Assert valid apt backports settings'
