@@ -5,7 +5,7 @@
 # the container. ansible_port is ignored by the podman connection but reaches the role through
 # oszi.utils.bootstrap, so sshd must end up on port 2222 despite the distributions' socket units.
 # The role default host keys apply: Ed25519 and RSA 4096 everywhere, plus the hybrid post-quantum ML-DSA host key
-# on Fedora (OpenSSH 10.6+). The certificate variant of every offered host key algorithm is listed as well;
+# wherever supported by ssh -Q. The certificate variant of every offered host key algorithm is listed as well;
 # sshd never offers it without a HostCertificate, so ssh-keyscan sees the plain keys only.
 # The role also writes the client drop-in, so the logins below run with the hardened client crypto unless a
 # command line option overrides it; the ssh scenario verifies the client configuration itself.
@@ -72,14 +72,8 @@ provisioner:
           - {cmd: "sshd -T | grep -Fxi 'loglevel VERBOSE'"}
           - {cmd: "sshd -T | grep -Fxi 'authorizedkeysfile /etc/ssh/authorized_keys.d/%u'"}
           - {cmd: "sshd -T | grep -Fxi 'requiredrsasize 3072'"}
-          # Hardened crypto as the role renders it: post-quantum hybrid, ECDH P-521 and DH group 16, no Curve25519.
-          - cmd: "sshd -T | grep -Fxi 'kexalgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com,\
-              diffie-hellman-group16-sha512,ecdh-sha2-nistp521'"
           - {cmd: "sshd -T | grep -Fxi 'ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com'"}
           - {cmd: "sshd -T | grep -Fxi 'macs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com'"}
-          # The OpenSSH default CA signature algorithms minus the removed ECDSA and FIDO ECDSA ones.
-          - cmd: "sshd -T | grep -Fxi 'casignaturealgorithms ssh-ed25519,sk-ssh-ed25519@openssh.com,\
-              rsa-sha2-512,rsa-sha2-256'"
           # Real logins through the running server with the generated client key.
           - {cmd: "{{ molecule_ssh_client }} -p 2222 tester@127.0.0.1 id -un", user: tester, stdout: "tester"}
           - {cmd: "{{ molecule_ssh_client }} -p 2222 root@127.0.0.1 id -un", user: tester, stdout: "root"}
@@ -95,22 +89,28 @@ provisioner:
             user: tester
           - cmd: "! {{ molecule_ssh_client }} -p 2222 -o KexAlgorithms=curve25519-sha256 tester@127.0.0.1 true"
             user: tester
+          - cmd: "! {{ molecule_ssh_client }} -p 2222 -o KexAlgorithms=ecdh-sha2-nistp256 tester@127.0.0.1 true"
+            user: tester
           # The classical fallbacks for clients without post-quantum key exchange.
+          - cmd: "{{ molecule_ssh_client }} -p 2222 -o KexAlgorithms=ecdh-sha2-nistp384 tester@127.0.0.1 id -un"
+            user: tester
+            stdout: "tester"
           - cmd: "{{ molecule_ssh_client }} -p 2222 -o KexAlgorithms=ecdh-sha2-nistp521 tester@127.0.0.1 id -un"
             user: tester
             stdout: "tester"
           - cmd: "{{ molecule_ssh_client }} -p 2222 -o KexAlgorithms=diffie-hellman-group16-sha512 tester@127.0.0.1 id -un"
             user: tester
             stdout: "tester"
-          # Either classical host key authenticates the server; RSA only with SHA-512, never with SHA-256.
+          # Either classical host key authenticates the server; RSA accepts SHA-256 and SHA-512.
           - cmd: "{{ molecule_ssh_client }} -p 2222 -o HostKeyAlgorithms=ssh-ed25519 tester@127.0.0.1 id -un"
             user: tester
             stdout: "tester"
           - cmd: "{{ molecule_ssh_client }} -p 2222 -o HostKeyAlgorithms=rsa-sha2-512 tester@127.0.0.1 id -un"
             user: tester
             stdout: "tester"
-          - cmd: "! {{ molecule_ssh_client }} -p 2222 -o HostKeyAlgorithms=rsa-sha2-256 tester@127.0.0.1 true"
+          - cmd: "{{ molecule_ssh_client }} -p 2222 -o HostKeyAlgorithms=rsa-sha2-256 tester@127.0.0.1 id -un"
             user: tester
+            stdout: "tester"
           # The certificate algorithm is listed, but there is no HostCertificate to offer.
           - cmd: "! {{ molecule_ssh_client }} -p 2222 -o HostKeyAlgorithms=ssh-ed25519-cert-v01@openssh.com
               tester@127.0.0.1 true"
@@ -126,16 +126,22 @@ provisioner:
           - {path: /etc/ssh/ssh_host_mldsa44_ed25519_key, mode: "0600", owner: root}
           - {path: /etc/ssh/ssh_host_mldsa44_ed25519_key.pub, mode: "0644", owner: root}
         molecule_verify_commands_distro:
-          - {cmd: "grep -Fx 'HostKey /etc/ssh/ssh_host_mldsa44_ed25519_key' /etc/ssh/sshd_config"}
+          - cmd: "sshd -T | grep -Fxi 'kexalgorithms mlkem1024nistp384-sha384,mlkem768x25519-sha256,sntrup761x25519-sha512,\
+              sntrup761x25519-sha512@openssh.com,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group16-sha512'"
+          - cmd: "sshd -T | grep -Fxi 'pubkeyacceptedalgorithms ssh-mldsa44-ed25519,ssh-mldsa44-ed25519-cert,ssh-ed25519,\
+              ssh-ed25519-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com,ecdsa-sha2-nistp384,\
+              ecdsa-sha2-nistp384-cert-v01@openssh.com,ecdsa-sha2-nistp521,ecdsa-sha2-nistp521-cert-v01@openssh.com,rsa-sha2-256,\
+              rsa-sha2-256-cert-v01@openssh.com,rsa-sha2-512,rsa-sha2-512-cert-v01@openssh.com'"
+          - cmd: "sshd -T | grep -Fxi 'casignaturealgorithms ssh-mldsa44-ed25519,ssh-ed25519,sk-ssh-ed25519@openssh.com,\
+              ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,rsa-sha2-256,rsa-sha2-512'"
+          - cmd: "sshd -T | grep -Fxi 'hostkeyalgorithms ssh-mldsa44-ed25519,ssh-mldsa44-ed25519-cert,ssh-ed25519,\
+              ssh-ed25519-cert-v01@openssh.com,ecdsa-sha2-nistp384,ecdsa-sha2-nistp384-cert-v01@openssh.com,ecdsa-sha2-nistp521,\
+              ecdsa-sha2-nistp521-cert-v01@openssh.com,rsa-sha2-256,rsa-sha2-256-cert-v01@openssh.com,rsa-sha2-512,\
+              rsa-sha2-512-cert-v01@openssh.com'"
           - {cmd: "grep -c '^HostKey ' /etc/ssh/sshd_config", stdout: "3"}
+          - {cmd: "grep -Fx 'HostKey /etc/ssh/ssh_host_mldsa44_ed25519_key' /etc/ssh/sshd_config"}
           # The generated key is of the ML-DSA type, not an Ed25519 key under the ML-DSA filename.
           - {cmd: "cut -d ' ' -f 1 /etc/ssh/ssh_host_mldsa44_ed25519_key.pub", stdout: "ssh-mldsa44-ed25519"}
-          # Each offered host key algorithm comes with its certificate variant; the ML-DSA one has no -v01 suffix.
-          - cmd: "sshd -T | grep -Fxi 'hostkeyalgorithms ssh-mldsa44-ed25519,ssh-mldsa44-ed25519-cert,\
-              ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,rsa-sha2-512,rsa-sha2-512-cert-v01@openssh.com'"
-          - cmd: "sshd -T | grep -Fxi 'pubkeyacceptedalgorithms ssh-mldsa44-ed25519,ssh-mldsa44-ed25519-cert,\
-              ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,\
-              sk-ssh-ed25519-cert-v01@openssh.com,rsa-sha2-512,rsa-sha2-512-cert-v01@openssh.com'"
           # All three host keys are offered and any one of them authenticates the server.
           - cmd: "ssh-keyscan -p 2222 -t ed25519,mldsa44-ed25519,rsa,ecdsa 127.0.0.1 2>/dev/null | grep -v '^#'
               | cut -d ' ' -f 2 | sort -u | paste -sd ,"
@@ -153,13 +159,18 @@ provisioner:
         # OpenSSH 10.0 (Debian 13) and 10.2 (Ubuntu 26.04) predate the ML-DSA host key type.
         molecule_verify_paths_distro: []
         molecule_verify_commands_distro:
-          - {cmd: "grep -c '^HostKey ' /etc/ssh/sshd_config", stdout: "2"}
-          # Each offered host key algorithm comes with its certificate variant.
-          - cmd: "sshd -T | grep -Fxi 'hostkeyalgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,\
-              rsa-sha2-512,rsa-sha2-512-cert-v01@openssh.com'"
+          - cmd: "sshd -T | grep -Fxi 'kexalgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com,\
+              ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group16-sha512'"
           - cmd: "sshd -T | grep -Fxi 'pubkeyacceptedalgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,\
-              sk-ssh-ed25519@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com,rsa-sha2-512,\
-              rsa-sha2-512-cert-v01@openssh.com'"
+              sk-ssh-ed25519@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com,ecdsa-sha2-nistp384,\
+              ecdsa-sha2-nistp384-cert-v01@openssh.com,ecdsa-sha2-nistp521,ecdsa-sha2-nistp521-cert-v01@openssh.com,rsa-sha2-256,\
+              rsa-sha2-256-cert-v01@openssh.com,rsa-sha2-512,rsa-sha2-512-cert-v01@openssh.com'"
+          - cmd: "sshd -T | grep -Fxi 'casignaturealgorithms ssh-ed25519,sk-ssh-ed25519@openssh.com,ecdsa-sha2-nistp384,\
+              ecdsa-sha2-nistp521,rsa-sha2-256,rsa-sha2-512'"
+          - cmd: "sshd -T | grep -Fxi 'hostkeyalgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,ecdsa-sha2-nistp384,\
+              ecdsa-sha2-nistp384-cert-v01@openssh.com,ecdsa-sha2-nistp521,ecdsa-sha2-nistp521-cert-v01@openssh.com,rsa-sha2-256,\
+              rsa-sha2-256-cert-v01@openssh.com,rsa-sha2-512,rsa-sha2-512-cert-v01@openssh.com'"
+          - {cmd: "grep -c '^HostKey ' /etc/ssh/sshd_config", stdout: "2"}
           # The Ed25519 and RSA host keys are offered, never ECDSA.
           - cmd: "ssh-keyscan -p 2222 -t ed25519,rsa,ecdsa 127.0.0.1 2>/dev/null | grep -v '^#'
               | cut -d ' ' -f 2 | sort -u | paste -sd ,"

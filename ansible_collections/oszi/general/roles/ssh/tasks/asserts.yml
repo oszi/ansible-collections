@@ -1,6 +1,38 @@
 ---
-# Every assertion runs before the role changes anything, so a failed one leaves the host untouched.
-# The authorized_keys assertion comes first: its users are the default ssh_allow_users.
+# Assertions run after package management and before key generation or client/server configuration.
+# Check authorized_keys before ssh_allow_users, whose default uses those users.
+
+- name: Assert prerequisites for post-quantum crypto
+  when: ssh_client_config_enabled or (not ssh_server_disabled and ssh_server_config_overridable)
+  ansible.builtin.assert:
+    that:
+      - not ssh_harden_crypto_post_quantum_required or ssh_harden_crypto
+    fail_msg: "ssh_harden_crypto_post_quantum_required needs ssh_harden_crypto"
+
+- name: Assert that hardened crypto excludes P-256
+  when:
+    - ssh_harden_crypto
+    - ssh_client_config_enabled or (not ssh_server_disabled and ssh_server_config_overridable)
+  vars:
+    # Excludes ssh_client_host_key_algos which contains negative form.
+    _ssh_crypto_algorithms:
+      - "{{ ssh_harden_crypto_kex_algos }}"
+      - "{{ ssh_harden_crypto_pubkey_accepted_algos }}"
+      - "{{ ssh_harden_crypto_ca_signature_algos }}"
+      - "{{ ssh_harden_crypto_host_key_algos }}"
+  ansible.builtin.assert:
+    that:
+      - "_ssh_crypto_algorithms | flatten | select('search', 'nistp256') is not truthy"
+    fail_msg: "SSH hardening excludes P-256"
+
+- name: Assert that hardened key exchange has an available algorithm
+  when:
+    - ssh_harden_crypto
+    - ssh_client_config_enabled or (not ssh_server_disabled and ssh_server_config_overridable)
+  ansible.builtin.assert:
+    that:
+      - ssh_harden_crypto_kex_algos | flatten is truthy
+    fail_msg: "No configured SSH key exchange algorithm is available"
 
 - name: Assert prerequisites for immutable authorized_keys
   when: ssh_authorized_keys_enabled and ssh_authorized_keys_immutable
@@ -28,20 +60,31 @@
           - "ssh_host_keys | map('basename') | map('regex_search', ssh_host_key_regex) | select('none') is not truthy"
         fail_msg: "SSH host key filenames must match {{ ssh_host_key_regex | quote }}"
 
-    # Host key algorithms are offered only for matching keys in ssh_host_keys, so an empty HostKeyAlgorithms means
-    # no offered key type is present, e.g. ECDSA only, or no ML-DSA key with post-quantum required.
+    - name: Assert that SSH host key types are supported
+      vars:
+        _ssh_key_parts: "{{ item | basename | regex_search(ssh_host_key_regex, '\\1', '\\2') }}"
+        _ssh_key_type: "{{ _ssh_key_parts[0] | replace('_', '-') }}"
+      ansible.builtin.assert:
+        that:
+          - "'mldsa' not in item | basename or _ssh_key_type in ssh_mldsa_key_types"
+          - "not ssh_harden_crypto or _ssh_key_type != 'ecdsa' or _ssh_key_parts[1] in ['384', '521']"
+        fail_msg: >-
+          Unsupported host key filename: {{ item }}. ML-DSA types must be discovered by ssh;
+          hardened ECDSA keys must specify 384 or 521 bits, since unsized ECDSA defaults to P-256
+      loop: "{{ ssh_host_keys }}"
+
+    # An allowed algorithm still needs a configured key for sshd to offer it.
     - name: Assert prerequisites for hardened crypto
       ansible.builtin.assert:
         that:
-          - "not ssh_harden_crypto or ssh_harden_crypto_host_key_algos | flatten is truthy"
-          - "not ssh_harden_crypto_post_quantum_required or ssh_harden_crypto"
+          - "not ssh_harden_crypto or (ssh_host_keys is truthy and ssh_harden_crypto_host_key_algos | flatten is truthy)"
+          - "not ssh_harden_crypto_post_quantum_required or ssh_host_keys | map('basename') | select('search', 'mldsa') is truthy"
         fail_msg: >-
-          ssh_harden_crypto needs an ed25519, mldsa44_ed25519 or rsa key in ssh_host_keys;
-          ssh_harden_crypto_post_quantum_required needs an mldsa44_ed25519 key and ssh_harden_crypto
+          ssh_harden_crypto needs a supported ML-DSA, ed25519, rsa or ecdsa384/521 key in ssh_host_keys;
+          ssh_harden_crypto_post_quantum_required needs a supported ML-DSA key and ssh_harden_crypto
 
-    # Hardened crypto restricts the user key algorithms, so every configured key must be of an accepted type
-    # (ssh-rsa keys authenticate with the rsa-sha2-* algorithms). CA signature algorithms remove the same key
-    # families, so cert-authority keys are checked alike; issued certificates and keys of unmanaged users cannot be.
+    # Hardened crypto restricts the user key algorithms, so every configured key must be of an accepted type.
+    # The CA signature policy permits the same key types; issued certificates and keys of unmanaged users cannot be checked here.
     - name: Assert that the authorized keys are accepted by hardened crypto
       when: ssh_harden_crypto and ssh_authorized_keys_enabled
       vars:

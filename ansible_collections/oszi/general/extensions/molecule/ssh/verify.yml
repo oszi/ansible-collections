@@ -2,13 +2,79 @@
 - name: Import the shared verify playbook
   ansible.builtin.import_playbook: oszi.utils.molecule.verify
 
-# The lockout assertions run before any change, so check mode reaches them with the server enabled and
-# package management off. include_role keywords do not reach the role's tasks, hence apply.
+# Check mode reaches the lockout assertions with the server enabled and package management off.
+# include_role keywords do not reach the role's tasks, hence apply.
 - name: Verify the lockout protections of the ssh role
   hosts: all
   become: true
   gather_facts: false
   tasks:
+    - name: Expect client-only PQ mode to require hardening
+      block:
+        - name: Include assertions with PQ required and hardening disabled
+          ansible.builtin.include_role:
+            name: oszi.general.ssh
+            tasks_from: asserts
+          vars:
+            ssh_server_disabled: true
+            ssh_harden_crypto: false
+            ssh_harden_crypto_post_quantum_required: true
+
+        - name: Fail if PQ mode was accepted without hardening
+          ansible.builtin.fail:
+            msg: "PQ mode was accepted without hardening"
+      rescue:
+        - name: Assert the PQ prerequisite failed clearly
+          ansible.builtin.assert:
+            that:
+              - "ansible_failed_task.name == 'Assert prerequisites for post-quantum crypto'"
+              - "ansible_failed_result.msg == 'ssh_harden_crypto_post_quantum_required needs ssh_harden_crypto'"
+
+    - name: Query algorithms without an ssh executable
+      ansible.builtin.include_role:
+        name: oszi.general.ssh
+        tasks_from: facts
+        apply:
+          environment:
+            PATH: /nonexistent
+
+    - name: Assert failed queries export empty lists
+      ansible.builtin.assert:
+        that:
+          - "ansible_facts.ssh_algorithms == {'kex': [], 'key-plain': [], 'key-sig': [], 'sig': []}"
+
+    - name: Accept empty discovery when SSH configuration is disabled
+      ansible.builtin.include_role:
+        name: oszi.general.ssh
+        tasks_from: asserts
+      vars:
+        ssh_server_disabled: true
+        ssh_client_config_enabled: false
+
+    - name: Accept empty discovery with the configured algorithm lists
+      ansible.builtin.include_role:
+        name: oszi.general.ssh
+        tasks_from: asserts
+        public: true
+      vars:
+        ssh_server_disabled: true
+
+    - name: Assert empty facts omit optional algorithms and retain the static client algorithms
+      vars:
+        _ssh_algorithms:
+          - "{{ ssh_harden_crypto_kex_algos }}"
+          - "{{ ssh_harden_crypto_pubkey_accepted_algos }}"
+          - "{{ ssh_client_host_key_algos }}"
+          - "{{ ssh_harden_crypto_ca_signature_algos }}"
+      ansible.builtin.assert:
+        that:
+          - "_ssh_algorithms | flatten | select('match', '^(mlkem1024|ssh-mldsa)') is not truthy"
+          - "ssh_harden_crypto_kex_algos | flatten is truthy"
+          - "ssh_harden_crypto_pubkey_accepted_algos | flatten is truthy"
+          - "ssh_client_host_key_algos | flatten is truthy"
+          - "ssh_harden_crypto_ca_signature_algos | flatten is truthy"
+          - "ssh_mldsa_key_types == []"
+
     - name: Expect the AllowUsers lockout assertion to fail without the ansible user
       block:
         - name: Include the ssh role with ansible_user missing from ssh_allow_users
@@ -82,8 +148,8 @@
             fail_msg: "Unexpected failure: {{ ansible_failed_task.name }}: {{ ansible_failed_result }}"
             quiet: true
 
-    # Hardened crypto never offers ECDSA, so an ECDSA-only key list would render an empty HostKeyAlgorithms.
-    - name: Expect the hardened crypto assertion to fail with only an ECDSA host key
+    # Unsized ECDSA host keys default to P-256 and must be rejected before generation.
+    - name: Expect the host key assertion to fail with an unsized ECDSA host key
       block:
         - name: Include the ssh role with hardened crypto and only an ECDSA host key
           ansible.builtin.include_role:
@@ -100,16 +166,16 @@
           ansible.builtin.fail:
             msg: "The ssh role accepted hardened crypto with only an ECDSA host key"
       rescue:
-        - name: Assert the hardened crypto assertion stopped the role with only an ECDSA host key
+        - name: Assert the host key assertion stopped the role with an unsized ECDSA host key
           ansible.builtin.assert:
             that:
-              - "ansible_failed_task.name == 'Assert prerequisites for hardened crypto'"
+              - "ansible_failed_task.name == 'Assert that SSH host key types are supported'"
             fail_msg: "Unexpected failure: {{ ansible_failed_task.name }}: {{ ansible_failed_result }}"
             quiet: true
 
-    # Hardened crypto never accepts ECDSA user keys nor ECDSA certificate authorities; root is the ansible user,
+    # Hardened crypto rejects P-256 user keys but accepts P-384 certificate authorities; root is the ansible user,
     # so the earlier assertions pass.
-    - name: Expect the authorized keys assertion to fail with ECDSA keys
+    - name: Expect the authorized keys assertion to fail with P-256 keys
       block:
         - name: Include the ssh role with an ECDSA key and an ECDSA CA in ssh_authorized_keys
           ansible.builtin.include_role:
@@ -127,15 +193,36 @@
 
         - name: Fail if the role did not stop
           ansible.builtin.fail:
-            msg: "The ssh role accepted ECDSA keys in ssh_authorized_keys with hardened crypto"
+            msg: "The ssh role accepted P-256 keys in ssh_authorized_keys with hardened crypto"
       rescue:
         - name: Assert the authorized keys assertion stopped the role
           ansible.builtin.assert:
             that:
               - "ansible_failed_task.name == 'Assert that the authorized keys are accepted by hardened crypto'"
               - "'ecdsa-sha2-nistp256' in ansible_failed_result.msg"
-              - "'ecdsa-sha2-nistp384' in ansible_failed_result.msg"
+              - "'ecdsa-sha2-nistp384' not in ansible_failed_result.msg"
               - "'ssh-ed25519' not in ansible_failed_result.msg"
+            fail_msg: "Unexpected failure: {{ ansible_failed_task.name }}: {{ ansible_failed_result }}"
+            quiet: true
+
+    - name: Expect the crypto assertion to reject a P-256 hybrid override
+      block:
+        - name: Include the assertions with a P-256 hybrid
+          ansible.builtin.include_role:
+            name: oszi.general.ssh
+            tasks_from: asserts
+          vars:
+            ssh_server_disabled: true
+            ssh_harden_crypto_kex_algos: [mlkem768nistp256-sha256]
+
+        - name: Fail if P-256 was accepted
+          ansible.builtin.fail:
+            msg: "The ssh role accepted a P-256 hybrid"
+      rescue:
+        - name: Assert the P-256 assertion stopped the role
+          ansible.builtin.assert:
+            that:
+              - "ansible_failed_task.name == 'Assert that hardened crypto excludes P-256'"
             fail_msg: "Unexpected failure: {{ ansible_failed_task.name }}: {{ ansible_failed_result }}"
             quiet: true
 
@@ -161,9 +248,12 @@
         tasks_from: asserts
       vars:
         ssh_server_disabled: false
+        ssh_host_keys: [/etc/ssh/ssh_host_ecdsa384_key, /etc/ssh/ssh_host_ecdsa521_key]
         ssh_authorized_keys:
           root: |-
             cert-authority ssh-ed25519 AAAA placeholder
+            ecdsa-sha2-nistp384 AAAA placeholder
+            cert-authority ecdsa-sha2-nistp521 AAAA placeholder
             cert-authority,restrict ssh-rsa AAAA placeholder
             restrict,command="echo \"quoted\", text",cert-authority sk-ssh-ed25519@openssh.com AAAA placeholder
 

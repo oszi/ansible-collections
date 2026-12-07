@@ -13,81 +13,70 @@ ssh_harden_crypto_ciphers:
   - chacha20-poly1305@openssh.com
   - aes256-gcm@openssh.com
 
-# MACs: Encrypt-then-MAC only; prevents CBC padding oracle attacks.
-# Only takes effect for non-AEAD ciphers.
+# MACs: Encrypt-then-MAC only; only used with non-AEAD ciphers.
 ssh_harden_crypto_macs:
   - hmac-sha2-512-etm@openssh.com
   - hmac-sha2-256-etm@openssh.com
 
-# Key Exchange: post-quantum hybrid + strong DH and ECDH for legacy clients.
-# ssh_harden_crypto_post_quantum_required drops the classical fallbacks.
+# Key Exchange algorithm preference order.
 ssh_harden_crypto_kex_algos:
+  - "{{ ['mlkem1024nistp384-sha384']
+    | select('in', ansible_facts.ssh_algorithms['kex'] | default([])) | list }}"
   # OpenSSH 9.9+
   - mlkem768x25519-sha256
   - sntrup761x25519-sha512
   # OpenSSH 9.0 to 9.8
   - sntrup761x25519-sha512@openssh.com
   # DH group 16 (OpenSSH 7.3+) is the fallback shared with servers hardened without NIST curves, and makes
-  # /etc/ssh/moduli irrelevant; ECDH P-521 is the one every modern client has (OpenSSH 5.7+).
-  - "{{ [
-      'diffie-hellman-group16-sha512',
-      'ecdh-sha2-nistp521',
-    ]
+  # /etc/ssh/moduli irrelevant; ECDH P-384/P-521 are the ones every modern client knows (OpenSSH 5.7+).
+  - "{{ ['ecdh-sha2-nistp384', 'ecdh-sha2-nistp521', 'diffie-hellman-group16-sha512']
     if not ssh_harden_crypto_post_quantum_required else [] }}"
 
-# Host key algorithms: ML-DSA hybrid + Ed25519 + strong RSA, each only with a matching key in ssh_host_keys.
-# ssh_harden_crypto_post_quantum_required drops the classical signature algorithms; ECDSA is never offered.
-ssh_harden_crypto_host_key_algos:
-  # OpenSSH 10.6+; the certificate variant has no -v01@openssh.com suffix.
-  - "{{ [
-      'ssh-mldsa44-ed25519',
-      'ssh-mldsa44-ed25519-cert',
-    ]
-    if 'mldsa44-ed25519' in ssh_host_key_types else [] }}"
-  - "{{ [
-      'ssh-ed25519',
-      'ssh-ed25519-cert-v01@openssh.com',
-    ]
-    if 'ed25519' in ssh_host_key_types and not ssh_harden_crypto_post_quantum_required else [] }}"
-  - "{{ [
-      'rsa-sha2-512',
-      'rsa-sha2-512-cert-v01@openssh.com',
-    ]
-    if 'rsa' in ssh_host_key_types and not ssh_harden_crypto_post_quantum_required else [] }}"
-
-# User key algorithms accepted by sshd and offered by ssh: ML-DSA hybrid (OpenSSH 10.6+, signalled by an ML-DSA host
-# key in ssh_host_keys, which is the default on Fedora 45+), Ed25519 and FIDO Ed25519, RSA with SHA-512, each with
-# its certificate variant. ECDSA and FIDO ECDSA keys are never accepted; see the authorized keys assertion.
+# User keys retain the classical algorithms even when PQ is required for KEX and server host keys.
 ssh_harden_crypto_pubkey_accepted_algos:
-  - "{{ [
-      'ssh-mldsa44-ed25519',
-      'ssh-mldsa44-ed25519-cert',
-    ]
-    if ssh_mldsa44_ed25519_shipped or 'mldsa44-ed25519' in ssh_host_key_types else [] }}"
+  - "{{ ['ssh-mldsa44-ed25519', 'ssh-mldsa44-ed25519-cert', 'ssh-mldsa87-p384', 'ssh-mldsa87-p384-cert']
+    | select('in', ansible_facts.ssh_algorithms['key-sig'] | default([])) | list }}"
   - ssh-ed25519
   - ssh-ed25519-cert-v01@openssh.com
   - sk-ssh-ed25519@openssh.com
   - sk-ssh-ed25519-cert-v01@openssh.com
+  - ecdsa-sha2-nistp384
+  - ecdsa-sha2-nistp384-cert-v01@openssh.com
+  - ecdsa-sha2-nistp521
+  - ecdsa-sha2-nistp521-cert-v01@openssh.com
+  - rsa-sha2-256
+  - rsa-sha2-256-cert-v01@openssh.com
   - rsa-sha2-512
   - rsa-sha2-512-cert-v01@openssh.com
 
-# Should ssh-mldsa44-ed25519 be available based on distribution facts?
-ssh_mldsa44_ed25519_shipped: "{{ ansible_facts.distribution == 'Fedora'
-  and ansible_facts.distribution_major_version | int >= 45 }}"
+# Host key algorithms the ssh client accepts: the OpenSSH default minus ECDSA P-256 and security keys, which
+# cannot be host keys, leaving ML-DSA hybrid wherever the client supports it, Ed25519, ECDSA P-384/P-521
+# and RSA (RequiredRSASize applies). The removal form keeps ssh preferring the key types already in known_hosts;
+# an explicit list disables that!
+ssh_client_host_key_algos: ["-ecdsa-sha2-nistp256*,sk-*,webauthn-*"]
+
+# Hardware keys cannot be host keys. sshd only offers keys loaded through HostKey/HostCertificate.
+ssh_harden_crypto_host_key_algos: "{{ ssh_harden_crypto_pubkey_accepted_algos | flatten | reject('match', '^sk-') | list
+  if not ssh_harden_crypto_post_quantum_required else ssh_harden_crypto_pubkey_accepted_algos | flatten
+  | reject('match', '^sk-') | select('match', '^ssh-mldsa') | list }}"
+
+# CA signatures use plain signatures rather than certificate algorithms.
+ssh_harden_crypto_ca_signature_algos:
+  - "{{ ['ssh-mldsa44-ed25519', 'ssh-mldsa87-p384']
+    | select('in', ansible_facts.ssh_algorithms['sig'] | default([])) | list }}"
+  - ssh-ed25519
+  - sk-ssh-ed25519@openssh.com
+  - ecdsa-sha2-nistp384
+  - ecdsa-sha2-nistp521
+  - rsa-sha2-256
+  - rsa-sha2-512
 
 # Min RSA key size for host keys and clients; OpenSSH 9.1+
 ssh_harden_crypto_required_rsa_size: 3072
 
-# Host key algorithms the ssh client accepts: the OpenSSH default minus ECDSA, security keys and RSA with SHA-256,
-# leaving the families sshd offers (ML-DSA hybrid wherever the client supports it, Ed25519, RSA with SHA-512).
-# The removal form keeps ssh preferring the key types already in known_hosts; an explicit list disables that.
-ssh_client_host_key_algos: ["-ecdsa-sha2-*,sk-*,webauthn-*,rsa-sha2-256*"]
-
-# CA signature algorithms sshd accepts on user certificates and ssh accepts on host certificates: the OpenSSH default
-# minus ECDSA and FIDO ECDSA, leaving Ed25519, FIDO Ed25519 and RSA with SHA-2 CAs. RSA with SHA-256 stays accepted
-# because it is a common signing default of certificate authorities.
-# The removal form follows the default of the installed version; every supported version lists the same families.
-ssh_harden_crypto_ca_signature_algos: ["-ecdsa-sha2-*,sk-ecdsa-*,webauthn-*"]
+# Known ML-DSA host key types, undefined during early argument validation.
+ssh_mldsa_key_types: "{{ ansible_facts.ssh_algorithms['key-plain'] | select('match', '^ssh-mldsa')
+  | map('regex_replace', '^ssh-', '') | list }}"
 
 # Drop-in path of the ssh client config; sorts before the distributions' own drop-ins.
 # ssh keeps the first value of a keyword, so ~/.ssh/config and earlier drop-ins win over this file.
@@ -112,11 +101,8 @@ ssh_authorized_key_type_regex: >-
   )+[ \t]+)?
   ([a-z][a-z0-9@._+-]*)[ \t]+AAAA
 
-# Regex to detect host key type (\1) and bits (\2) based on filenames.
-# The ML-DSA type is spelled mldsa44_ed25519 in the OpenSSH default filename and mldsa44-ed25519 by ssh-keygen,
-# and comes first so that its filename is not taken for an Ed25519 key.
-ssh_host_key_regex: '(?:\b|_)(mldsa44[-_]ed25519|ed25519|rsa|ecdsa)[-_.]?(\d*)(?:\b|_)'
-
-# Host key types of ssh_host_keys in the ssh-keygen -t spelling, one per filename.
-ssh_host_key_types: "{{ ssh_host_keys | map('basename') | map('regex_search', ssh_host_key_regex, '\\1')
-  | flatten | map('replace', '_', '-') }}"
+# Match discovered ML-DSA types before embedded classical names. Filename underscores map to keygen hyphens.
+# Longer prefix-sharing types must match first; the two captures remain type and optional bits for classical names.
+ssh_host_key_regex: >-
+  {{ '(?:\b|_)(' ~ ((ssh_mldsa_key_types | sort(reverse=true) | map('regex_escape') | map('replace', '\-', '[-_]') | list
+    + ['ed25519', 'rsa', 'ecdsa']) | join('|')) ~ ')[-_.]?(\d*)(?:\b|_)' }}

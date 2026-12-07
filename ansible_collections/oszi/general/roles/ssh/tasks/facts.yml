@@ -1,0 +1,19 @@
+---
+- name: Query supported SSH algorithms
+  ansible.builtin.command:
+    argv: [ssh, -Q, "{{ item }}"]
+  loop: [kex, key-plain, key-sig, sig]
+  register: _ssh_algorithms_result
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Export SSH algorithm facts
+  ansible.builtin.set_fact:
+    ssh_algorithms: >-
+      {{ {'kex': [], 'key-plain': [], 'key-sig': [], 'sig': []}
+        | combine(_ssh_algorithms_result.results
+          | selectattr('rc', 'defined') | selectattr('rc', 'equalto', 0)
+          | selectattr('stdout_lines', 'defined')
+          | items2dict(key_name='item', value_name='stdout_lines')) }}
+    cacheable: true

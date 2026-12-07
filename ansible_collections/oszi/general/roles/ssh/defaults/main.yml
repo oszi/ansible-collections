@@ -43,16 +43,17 @@ ssh_client_config_extra: |
   ServerAliveCountMax 3
   GSSAPIAuthentication no
   HashKnownHosts no
+  UpdateHostKeys yes
 
 # Harden ssh and sshd crypto settings?
 ssh_harden_crypto: true
-# Require post-quantum crypto: offer only post-quantum Kex and host key algorithms? OpenSSH 10.6+
+# Require supported post-quantum KEX and ML-DSA host key algorithms?
 # The ssh client follows the key exchange restriction, but keeps accepting classical host keys.
 ssh_harden_crypto_post_quantum_required: false
 
 # List of host keys (see ssh_host_key_regex); hardened crypto offers the algorithms of the listed key types:
-ssh_host_keys: "{{ (['/etc/ssh/ssh_host_mldsa44_ed25519_key']
-  if ssh_mldsa44_ed25519_shipped or ssh_harden_crypto_post_quantum_required else [])
+ssh_host_keys: "{{ (ssh_mldsa_key_types | default([]) | map('replace', '-', '_')
+  | map('regex_replace', '^(.*)$', '/etc/ssh/ssh_host_\\1_key') | list)
   + (['/etc/ssh/ssh_host_ed25519_key', '/etc/ssh/ssh_host_rsa_4096_key']
   if not ssh_harden_crypto_post_quantum_required else []) }}"
 
