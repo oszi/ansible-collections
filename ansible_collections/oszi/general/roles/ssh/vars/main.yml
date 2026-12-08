@@ -21,7 +21,7 @@ ssh_harden_crypto_macs:
 # Key Exchange algorithm preference order.
 ssh_harden_crypto_kex_algos:
   - "{{ ['mlkem1024nistp384-sha384']
-    | select('in', ansible_facts.ssh_algorithms['kex'] | default([])) | list }}"
+    | select('in', ansible_facts.ssh_algorithms['kex']) | list }}"
   # OpenSSH 9.9+
   - mlkem768x25519-sha256
   - sntrup761x25519-sha512
@@ -35,7 +35,7 @@ ssh_harden_crypto_kex_algos:
 # User keys retain the classical algorithms even when PQ is required for KEX and server host keys.
 ssh_harden_crypto_pubkey_accepted_algos:
   - "{{ ['ssh-mldsa44-ed25519', 'ssh-mldsa44-ed25519-cert', 'ssh-mldsa87-p384', 'ssh-mldsa87-p384-cert']
-    | select('in', ansible_facts.ssh_algorithms['key-sig'] | default([])) | list }}"
+    | select('in', ansible_facts.ssh_algorithms['key-sig']) | list }}"
   - ssh-ed25519
   - ssh-ed25519-cert-v01@openssh.com
   - sk-ssh-ed25519@openssh.com
@@ -63,7 +63,7 @@ ssh_harden_crypto_host_key_algos: "{{ ssh_harden_crypto_pubkey_accepted_algos | 
 # CA signatures use plain signatures rather than certificate algorithms.
 ssh_harden_crypto_ca_signature_algos:
   - "{{ ['ssh-mldsa44-ed25519', 'ssh-mldsa87-p384']
-    | select('in', ansible_facts.ssh_algorithms['sig'] | default([])) | list }}"
+    | select('in', ansible_facts.ssh_algorithms['sig']) | list }}"
   - ssh-ed25519
   - sk-ssh-ed25519@openssh.com
   - ecdsa-sha2-nistp384
@@ -102,7 +102,13 @@ ssh_authorized_key_type_regex: >-
   ([a-z][a-z0-9@._+-]*)[ \t]+AAAA
 
 # Match discovered ML-DSA types before embedded classical names. Filename underscores map to keygen hyphens.
-# Longer prefix-sharing types must match first; the two captures remain type and optional bits for classical names.
+# Longer prefix-sharing types must match first. Captures are type and bits; lookaheads require valid RSA/ECDSA sizes.
 ssh_host_key_regex: >-
-  {{ '(?:\b|_)(' ~ ((ssh_mldsa_key_types | sort(reverse=true) | map('regex_escape') | map('replace', '\-', '[-_]') | list
-    + ['ed25519', 'rsa', 'ecdsa']) | join('|')) ~ ')[-_.]?(\d*)(?:\b|_)' }}
+  (?x) (?:\b|_)
+  (
+    (?:{{ ((ssh_mldsa_key_types | sort(reverse=true) | map('regex_escape') | map('replace', '\-', '[-_]') | list)
+      + ['ed25519']) | join('|') }})(?![-_.]?[0-9])
+    | rsa (?=[-_.]?(?:2048|3072|4096|8192)(?:\b|_))
+    | ecdsa (?=[-_.]?(?:256|384|521)(?:\b|_))
+  )
+  [-_.]? ([0-9]*) (?:\b|_)

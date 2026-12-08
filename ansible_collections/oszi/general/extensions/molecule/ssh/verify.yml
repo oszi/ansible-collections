@@ -123,7 +123,10 @@
             quiet: true
 
     # The role default adds the ML-DSA host key with post-quantum required, so the Ed25519-only key list is explicit.
+    # Without ML-DSA support, the empty host key algorithm list is rejected before the configured keys are checked.
     - name: Expect the hardened crypto assertion to fail with post-quantum required but no ML-DSA host key
+      vars:
+        ssh_harden_crypto_post_quantum_required: true
       block:
         - name: Include the ssh role with ssh_harden_crypto_post_quantum_required and only an Ed25519 host key
           ansible.builtin.include_role:
@@ -133,7 +136,6 @@
           vars:
             ssh_server_disabled: false
             ssh_manage_packages: false
-            ssh_harden_crypto_post_quantum_required: true
             ssh_host_keys:
               - /etc/ssh/ssh_host_ed25519_key
 
@@ -144,11 +146,12 @@
         - name: Assert the hardened crypto assertion stopped the role without an ML-DSA host key
           ansible.builtin.assert:
             that:
-              - "ansible_failed_task.name == 'Assert prerequisites for hardened crypto'"
+              - "ansible_failed_task.name == ('Assert prerequisites for hardened crypto'
+                if ssh_harden_crypto_host_key_algos | flatten is truthy else 'Assert that there are available algorithms')"
             fail_msg: "Unexpected failure: {{ ansible_failed_task.name }}: {{ ansible_failed_result }}"
             quiet: true
 
-    # Unsized ECDSA host keys default to P-256 and must be rejected before generation.
+    # ECDSA host key filenames must specify a supported size before generation.
     - name: Expect the host key assertion to fail with an unsized ECDSA host key
       block:
         - name: Include the ssh role with hardened crypto and only an ECDSA host key
@@ -169,7 +172,7 @@
         - name: Assert the host key assertion stopped the role with an unsized ECDSA host key
           ansible.builtin.assert:
             that:
-              - "ansible_failed_task.name == 'Assert that SSH host key types are supported'"
+              - "ansible_failed_task.name == 'Assert that SSH host key paths match'"
             fail_msg: "Unexpected failure: {{ ansible_failed_task.name }}: {{ ansible_failed_result }}"
             quiet: true
 
