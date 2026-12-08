@@ -26,17 +26,24 @@ if [ $# -eq 0 ]; then
     set -- "${virt_viewer_defaults[@]}"
 fi
 
+function enter_to_exit() {
+    local rc=$?
+    echo "Press ENTER to exit." >&2
+    read -r -t 30 ||:
+    exit $rc
+}
+
 mapfile -t domains_selected < <(printf '%s\n' "${domains[@]}" \
     | fzf --header="${virt_viewer[*]} $* --domain-name --" --multi --no-sort --tac --exact)
 
 for domain in "${domains_selected[@]}"; do
-    state="$("${virsh[@]}" domstate --domain "$domain")"
+    state="$("${virsh[@]}" domstate --domain "$domain")" || enter_to_exit
     if [[ "$state" == "paused" ]]; then
         echo "# resuming ${domain} ..." >&2
-        "${virsh[@]}" resume --domain "$domain" >/dev/null
+        "${virsh[@]}" resume --domain "$domain" >/dev/null || enter_to_exit
     elif [[ ! "$state" == "running" ]]; then
         echo "# starting ${domain} ..." >&2
-        "${virsh[@]}" start --domain "$domain" >/dev/null
+        "${virsh[@]}" start --domain "$domain" >/dev/null || enter_to_exit
     fi
 
     echo "+ ${virt_viewer[*]} $* --domain-name -- ${domain}" >&2
