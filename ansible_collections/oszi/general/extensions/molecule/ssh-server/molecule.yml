@@ -57,6 +57,17 @@ provisioner:
           - {path: /home/intruder/.ssh/authorized_keys, mode: "0600", owner: intruder, group: intruder}
         molecule_verify_commands: "{{ molecule_verify_commands_common + molecule_verify_commands_distro }}"
         molecule_verify_commands_common:
+          - cmd: "grep -c '^HostKey ' /etc/ssh/sshd_config"
+            stdout: "{{ (2 + molecule_ssh_mldsa_key_types | length) | string }}"
+          # Every default host key is offered, including newly supported ML-DSA types; ECDSA is not configured.
+          - cmd: "ssh-keyscan -p 2222 -t {{ (['ed25519', 'rsa', 'ecdsa'] + molecule_ssh_mldsa_key_types) | join(',') | quote }}
+              127.0.0.1 2>/dev/null | grep -v '^#' | cut -d ' ' -f 2 | sort -u | paste -sd ,"
+            stdout: "{{ (['ssh-ed25519', 'ssh-rsa'] + molecule_ssh_mldsa_key_types
+              | map('regex_replace', '^', 'ssh-') | list) | sort | join(',') }}"
+          - cmd: "sshd -T | grep -Fxi 'kexalgorithms {{ molecule_ssh_kex_algos }}'"
+          - cmd: "sshd -T | grep -Fxi 'pubkeyacceptedalgorithms {{ molecule_ssh_pubkey_algos }}'"
+          - cmd: "sshd -T | grep -Fxi 'casignaturealgorithms {{ molecule_ssh_ca_algos }}'"
+          - cmd: "sshd -T | grep -Fxi 'hostkeyalgorithms {{ molecule_ssh_server_host_key_algos }}'"
           - {cmd: "sshd -t"}
           - {cmd: "grep -Fx 'AuthorizedKeysFile /etc/ssh/authorized_keys.d/%u' /etc/ssh/sshd_config"}
           - {cmd: "grep -Fx 'AllowUsers root tester intruder' /etc/ssh/sshd_config"}
@@ -126,26 +137,9 @@ provisioner:
           - {path: /etc/ssh/ssh_host_mldsa44_ed25519_key, mode: "0600", owner: root}
           - {path: /etc/ssh/ssh_host_mldsa44_ed25519_key.pub, mode: "0644", owner: root}
         molecule_verify_commands_distro:
-          - cmd: "sshd -T | grep -Fxi 'kexalgorithms mlkem1024nistp384-sha384,mlkem768x25519-sha256,sntrup761x25519-sha512,\
-              sntrup761x25519-sha512@openssh.com,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group16-sha512'"
-          - cmd: "sshd -T | grep -Fxi 'pubkeyacceptedalgorithms ssh-mldsa44-ed25519,ssh-mldsa44-ed25519-cert,ssh-ed25519,\
-              ssh-ed25519-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com,ecdsa-sha2-nistp384,\
-              ecdsa-sha2-nistp384-cert-v01@openssh.com,ecdsa-sha2-nistp521,ecdsa-sha2-nistp521-cert-v01@openssh.com,rsa-sha2-256,\
-              rsa-sha2-256-cert-v01@openssh.com,rsa-sha2-512,rsa-sha2-512-cert-v01@openssh.com'"
-          - cmd: "sshd -T | grep -Fxi 'casignaturealgorithms ssh-mldsa44-ed25519,ssh-ed25519,sk-ssh-ed25519@openssh.com,\
-              ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,rsa-sha2-256,rsa-sha2-512'"
-          - cmd: "sshd -T | grep -Fxi 'hostkeyalgorithms ssh-mldsa44-ed25519,ssh-mldsa44-ed25519-cert,ssh-ed25519,\
-              ssh-ed25519-cert-v01@openssh.com,ecdsa-sha2-nistp384,ecdsa-sha2-nistp384-cert-v01@openssh.com,ecdsa-sha2-nistp521,\
-              ecdsa-sha2-nistp521-cert-v01@openssh.com,rsa-sha2-256,rsa-sha2-256-cert-v01@openssh.com,rsa-sha2-512,\
-              rsa-sha2-512-cert-v01@openssh.com'"
-          - {cmd: "grep -c '^HostKey ' /etc/ssh/sshd_config", stdout: "3"}
           - {cmd: "grep -Fx 'HostKey /etc/ssh/ssh_host_mldsa44_ed25519_key' /etc/ssh/sshd_config"}
           # The generated key is of the ML-DSA type, not an Ed25519 key under the ML-DSA filename.
           - {cmd: "cut -d ' ' -f 1 /etc/ssh/ssh_host_mldsa44_ed25519_key.pub", stdout: "ssh-mldsa44-ed25519"}
-          # All three host keys are offered and any one of them authenticates the server.
-          - cmd: "ssh-keyscan -p 2222 -t ed25519,mldsa44-ed25519,rsa,ecdsa 127.0.0.1 2>/dev/null | grep -v '^#'
-              | cut -d ' ' -f 2 | sort -u | paste -sd ,"
-            stdout: "ssh-ed25519,ssh-mldsa44-ed25519,ssh-rsa"
           # Fedora's crypto-policies lack ssh-mldsa44-ed25519 in the client PubkeyAcceptedAlgorithms, which also limits
           # the proposed HostKeyAlgorithms on Fedora; the client drop-in of the role takes precedence.
           - cmd: "{{ molecule_ssh_client }} -p 2222 -o HostKeyAlgorithms=ssh-mldsa44-ed25519 tester@127.0.0.1 id -un"
@@ -156,22 +150,5 @@ provisioner:
         molecule_verify_units:
           - {name: ssh.service, active: active, enabled: enabled}
           - {name: ssh.socket, active: inactive, enabled: disabled}
-        # OpenSSH 10.0 (Debian 13) and 10.2 (Ubuntu 26.04) predate the ML-DSA host key type.
         molecule_verify_paths_distro: []
-        molecule_verify_commands_distro:
-          - cmd: "sshd -T | grep -Fxi 'kexalgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,sntrup761x25519-sha512@openssh.com,\
-              ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group16-sha512'"
-          - cmd: "sshd -T | grep -Fxi 'pubkeyacceptedalgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,\
-              sk-ssh-ed25519@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com,ecdsa-sha2-nistp384,\
-              ecdsa-sha2-nistp384-cert-v01@openssh.com,ecdsa-sha2-nistp521,ecdsa-sha2-nistp521-cert-v01@openssh.com,rsa-sha2-256,\
-              rsa-sha2-256-cert-v01@openssh.com,rsa-sha2-512,rsa-sha2-512-cert-v01@openssh.com'"
-          - cmd: "sshd -T | grep -Fxi 'casignaturealgorithms ssh-ed25519,sk-ssh-ed25519@openssh.com,ecdsa-sha2-nistp384,\
-              ecdsa-sha2-nistp521,rsa-sha2-256,rsa-sha2-512'"
-          - cmd: "sshd -T | grep -Fxi 'hostkeyalgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,ecdsa-sha2-nistp384,\
-              ecdsa-sha2-nistp384-cert-v01@openssh.com,ecdsa-sha2-nistp521,ecdsa-sha2-nistp521-cert-v01@openssh.com,rsa-sha2-256,\
-              rsa-sha2-256-cert-v01@openssh.com,rsa-sha2-512,rsa-sha2-512-cert-v01@openssh.com'"
-          - {cmd: "grep -c '^HostKey ' /etc/ssh/sshd_config", stdout: "2"}
-          # The Ed25519 and RSA host keys are offered, never ECDSA.
-          - cmd: "ssh-keyscan -p 2222 -t ed25519,rsa,ecdsa 127.0.0.1 2>/dev/null | grep -v '^#'
-              | cut -d ' ' -f 2 | sort -u | paste -sd ,"
-            stdout: "ssh-ed25519,ssh-rsa"
+        molecule_verify_commands_distro: []

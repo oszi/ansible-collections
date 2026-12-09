@@ -47,17 +47,11 @@ provisioner:
           - {name: sshd.service, active: active, enabled: enabled}
           - {name: sshd.socket, active: inactive, enabled: disabled}
         molecule_verify_commands:
-          - cmd: "sshd -T | grep -Fxi 'kexalgorithms mlkem1024nistp384-sha384,mlkem768x25519-sha256,sntrup761x25519-sha512,\
-              sntrup761x25519-sha512@openssh.com'"
-          - cmd: "sshd -T | grep -Fxi 'pubkeyacceptedalgorithms ssh-mldsa44-ed25519,ssh-mldsa44-ed25519-cert,ssh-ed25519,\
-              ssh-ed25519-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com,ecdsa-sha2-nistp384,\
-              ecdsa-sha2-nistp384-cert-v01@openssh.com,ecdsa-sha2-nistp521,ecdsa-sha2-nistp521-cert-v01@openssh.com,rsa-sha2-256,\
-              rsa-sha2-256-cert-v01@openssh.com,rsa-sha2-512,rsa-sha2-512-cert-v01@openssh.com'"
-          - cmd: "sshd -T | grep -Fxi 'casignaturealgorithms ssh-mldsa44-ed25519,ssh-ed25519,sk-ssh-ed25519@openssh.com,\
-              ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,rsa-sha2-256,rsa-sha2-512'"
-          - cmd: "sshd -T | grep -Fxi 'hostkeyalgorithms ssh-mldsa44-ed25519,ssh-mldsa44-ed25519-cert'"
-          - cmd: "ssh -G localhost | grep -Fxi 'kexalgorithms mlkem1024nistp384-sha384,mlkem768x25519-sha256,sntrup761x25519-sha512,\
-              sntrup761x25519-sha512@openssh.com'"
+          - cmd: "sshd -T | grep -Fxi 'kexalgorithms {{ molecule_ssh_kex_algos }}'"
+          - cmd: "sshd -T | grep -Fxi 'pubkeyacceptedalgorithms {{ molecule_ssh_pubkey_algos }}'"
+          - cmd: "sshd -T | grep -Fxi 'casignaturealgorithms {{ molecule_ssh_ca_algos }}'"
+          - cmd: "sshd -T | grep -Fxi 'hostkeyalgorithms {{ molecule_ssh_server_host_key_algos }}'"
+          - cmd: "ssh -G localhost | grep -Fxi 'kexalgorithms {{ molecule_ssh_kex_algos }}'"
           - {cmd: "sshd -t"}
           - {cmd: "grep -c '^HostKey ' /etc/ssh/sshd_config", stdout: "2"}
           - {cmd: "cut -d ' ' -f 1 /etc/ssh/ssh_host_mldsa44_ed25519_key.pub", stdout: "ssh-mldsa44-ed25519"}

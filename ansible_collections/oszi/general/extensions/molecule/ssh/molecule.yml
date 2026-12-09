@@ -35,6 +35,10 @@ provisioner:
           | map('regex_replace', '^(.*)$$', 'ssh -G localhost | grep -Fxi "\1"')
           | map('community.general.dict_kv', 'cmd') }}
         molecule_verify_commands_common:
+          - cmd: "ssh -G localhost | grep -Fxi 'kexalgorithms {{ molecule_ssh_kex_algos }}'"
+          - cmd: "ssh -G localhost | grep -Fxi 'pubkeyacceptedalgorithms {{ molecule_ssh_pubkey_algos }}'"
+          - cmd: "ssh -G localhost | grep -Fxi 'casignaturealgorithms {{ molecule_ssh_ca_algos }}'"
+          - cmd: "ssh -G localhost | grep -Fx 'hostkeyalgorithms {{ molecule_ssh_client_host_key_algos }}'"
           - {cmd: "! command -v sshd"}
           # The distribution ssh_config is kept, with its include of the drop-ins; the crypto settings sit in a Host * block.
           - {cmd: "grep -Fx 'Include /etc/ssh/ssh_config.d/*.conf' /etc/ssh/ssh_config"}
@@ -50,20 +54,6 @@ provisioner:
           present: [openssh-clients]
           absent: [openssh-server]
         molecule_verify_commands_distro:
-          - cmd: "ssh -G localhost | grep -Fxi 'kexalgorithms mlkem1024nistp384-sha384,mlkem768x25519-sha256,sntrup761x25519-sha512,\
-              sntrup761x25519-sha512@openssh.com,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group16-sha512'"
-          - cmd: "ssh -G localhost | grep -Fxi 'pubkeyacceptedalgorithms ssh-mldsa44-ed25519,ssh-mldsa44-ed25519-cert,ssh-ed25519,\
-              ssh-ed25519-cert-v01@openssh.com,sk-ssh-ed25519@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com,ecdsa-sha2-nistp384,\
-              ecdsa-sha2-nistp384-cert-v01@openssh.com,ecdsa-sha2-nistp521,ecdsa-sha2-nistp521-cert-v01@openssh.com,rsa-sha2-256,\
-              rsa-sha2-256-cert-v01@openssh.com,rsa-sha2-512,rsa-sha2-512-cert-v01@openssh.com'"
-          - cmd: "ssh -G localhost | grep -Fxi 'casignaturealgorithms ssh-mldsa44-ed25519,ssh-ed25519,sk-ssh-ed25519@openssh.com,\
-              ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,rsa-sha2-256,rsa-sha2-512'"
-          # The OpenSSH 10.6 default host key algorithms in their order minus the removed ECDSA P-256 and security key
-          # ones; the removal form keeps the known_hosts key types preferred.
-          - cmd: "ssh -G localhost | grep -Fx 'hostkeyalgorithms ssh-ed25519-cert-v01@openssh.com,\
-              ecdsa-sha2-nistp384-cert-v01@openssh.com,ecdsa-sha2-nistp521-cert-v01@openssh.com,rsa-sha2-512-cert-v01@openssh.com,\
-              rsa-sha2-256-cert-v01@openssh.com,ssh-mldsa44-ed25519-cert,ssh-ed25519,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,\
-              rsa-sha2-512,rsa-sha2-256,ssh-mldsa44-ed25519'"
           - {cmd: "systemctl show --property=LoadState --value sshd.service", stdout: "not-found"}
           - {cmd: "systemctl show --property=LoadState --value sshd.socket", stdout: "not-found"}
           # Fedora's own drop-in survives, and ML-DSA user keys and host keys are accepted despite crypto-policies.
@@ -73,19 +63,7 @@ provisioner:
           present: [openssh-client]
           absent: [openssh-server]
         molecule_verify_commands_distro:
-          - cmd: "ssh -G localhost | grep -Fxi 'kexalgorithms mlkem768x25519-sha256,sntrup761x25519-sha512,\
-              sntrup761x25519-sha512@openssh.com,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group16-sha512'"
-          - cmd: "ssh -G localhost | grep -Fxi 'pubkeyacceptedalgorithms ssh-ed25519,ssh-ed25519-cert-v01@openssh.com,\
-              sk-ssh-ed25519@openssh.com,sk-ssh-ed25519-cert-v01@openssh.com,ecdsa-sha2-nistp384,\
-              ecdsa-sha2-nistp384-cert-v01@openssh.com,ecdsa-sha2-nistp521,ecdsa-sha2-nistp521-cert-v01@openssh.com,rsa-sha2-256,\
-              rsa-sha2-256-cert-v01@openssh.com,rsa-sha2-512,rsa-sha2-512-cert-v01@openssh.com'"
-          - cmd: "ssh -G localhost | grep -Fxi 'casignaturealgorithms ssh-ed25519,sk-ssh-ed25519@openssh.com,ecdsa-sha2-nistp384,\
-              ecdsa-sha2-nistp521,rsa-sha2-256,rsa-sha2-512'"
-          # The OpenSSH 10.0 and 10.2 default host key algorithms minus the removed ones.
-          - cmd: "ssh -G localhost | grep -Fx 'hostkeyalgorithms ssh-ed25519-cert-v01@openssh.com,\
-              ecdsa-sha2-nistp384-cert-v01@openssh.com,ecdsa-sha2-nistp521-cert-v01@openssh.com,rsa-sha2-512-cert-v01@openssh.com,\
-              rsa-sha2-256-cert-v01@openssh.com,ssh-ed25519,ecdsa-sha2-nistp384,ecdsa-sha2-nistp521,rsa-sha2-512,rsa-sha2-256'"
           - {cmd: "systemctl show --property=LoadState --value ssh.service", stdout: "not-found"}
           - {cmd: "systemctl show --property=LoadState --value ssh.socket", stdout: "not-found"}
-          # Debian's Host * block survives; OpenSSH 10.0 and 10.2 predate ML-DSA.
+          # Debian's Host * block survives.
           - {cmd: "ssh -G localhost | grep -Fx 'sendenv LC_*'"}

@@ -1,0 +1,82 @@
+---
+- name: Build algorithm expectations from SSH capabilities
+  hosts: all
+  become: true
+  gather_facts: false
+  vars:
+    _molecule_ssh_capabilities: "{{ _ssh_verify_capabilities.results | items2dict(key_name='item', value_name='stdout_lines') }}"
+  tasks:
+    - name: Query SSH algorithm capabilities
+      ansible.builtin.command:
+        argv: [ssh, -Q, "{{ item }}"]
+      loop: [key-sig, sig, kex, key-plain]
+      register: _ssh_verify_capabilities
+      changed_when: false
+      check_mode: false
+
+    - name: Query the built-in client defaults without configuration files
+      ansible.builtin.command:
+        argv: [ssh, -G, -F, /dev/null, localhost]
+      register: _ssh_verify_client_defaults
+      changed_when: false
+      check_mode: false
+
+    - name: Build expected user key, CA signature and key exchange lists
+      ansible.builtin.set_fact:
+        molecule_ssh_pubkey_algos: >-
+          {{ (_molecule_ssh_pubkey_algos_optional | select('in', _molecule_ssh_capabilities['key-sig']) | list
+            + _molecule_ssh_classical_pubkey_algos_static) | join(',') }}
+        molecule_ssh_ca_algos: >-
+          {{ (_molecule_ssh_ca_algos_optional | select('in', _molecule_ssh_capabilities['sig']) | list
+            + _molecule_ssh_classical_ca_algos_static) | join(',') }}
+        molecule_ssh_kex_algos: >-
+          {{ (['mlkem1024nistp384-sha384'] | select('in', _molecule_ssh_capabilities['kex']) | list
+            + ['mlkem768x25519-sha256', 'sntrup761x25519-sha512', 'sntrup761x25519-sha512@openssh.com']
+            + (['ecdh-sha2-nistp384', 'ecdh-sha2-nistp521', 'diffie-hellman-group16-sha512']
+              if not ssh_harden_crypto_post_quantum_required | default(false) else [])) | join(',') }}
+        molecule_ssh_mldsa_key_types: >-
+          {{ _molecule_ssh_capabilities['key-plain'] | select('match', '^ssh-mldsa')
+            | map('regex_replace', '^ssh-', '') | list }}
+      vars:
+        _molecule_ssh_pubkey_algos_optional:
+          - ssh-mldsa44-ed25519
+          - ssh-mldsa44-ed25519-cert
+          - ssh-mldsa87-p384
+          - ssh-mldsa87-p384-cert
+          - sk-ecdsa-sha2-nistp384@openssh.com
+          - sk-ecdsa-sha2-nistp384-cert-v01@openssh.com
+        _molecule_ssh_ca_algos_optional:
+          - ssh-mldsa44-ed25519
+          - ssh-mldsa87-p384
+          - sk-ecdsa-sha2-nistp384@openssh.com
+        _molecule_ssh_classical_pubkey_algos_static:
+          - ssh-ed25519
+          - ssh-ed25519-cert-v01@openssh.com
+          - sk-ssh-ed25519@openssh.com
+          - sk-ssh-ed25519-cert-v01@openssh.com
+          - ecdsa-sha2-nistp384
+          - ecdsa-sha2-nistp384-cert-v01@openssh.com
+          - ecdsa-sha2-nistp521
+          - ecdsa-sha2-nistp521-cert-v01@openssh.com
+          - rsa-sha2-256
+          - rsa-sha2-256-cert-v01@openssh.com
+          - rsa-sha2-512
+          - rsa-sha2-512-cert-v01@openssh.com
+        _molecule_ssh_classical_ca_algos_static:
+          - ssh-ed25519
+          - sk-ssh-ed25519@openssh.com
+          - ecdsa-sha2-nistp384
+          - ecdsa-sha2-nistp521
+          - rsa-sha2-256
+          - rsa-sha2-512
+
+    - name: Build expected server and client host key lists
+      ansible.builtin.set_fact:
+        molecule_ssh_server_host_key_algos: >-
+          {{ molecule_ssh_pubkey_algos | split(',') | reject('match', '^sk-')
+            | select('match', '^ssh-mldsa' if ssh_harden_crypto_post_quantum_required | default(false) else '.')
+            | join(',') }}
+        # The client preserves the built-in preference order, including newly supported host key types.
+        molecule_ssh_client_host_key_algos: >-
+          {{ (_ssh_verify_client_defaults.stdout_lines | select('match', '^hostkeyalgorithms ') | first).split()[1]
+            | split(',') | reject('match', '^(ecdsa-sha2-nistp256|sk-|webauthn-)') | join(',') }}

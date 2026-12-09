@@ -1,4 +1,7 @@
 ---
+- name: Import the SSH capability queries
+  ansible.builtin.import_playbook: verify-capabilities.yml
+
 - name: Import the shared verify playbook
   ansible.builtin.import_playbook: oszi.utils.molecule.verify
 
@@ -68,12 +71,48 @@
           - "{{ ssh_harden_crypto_ca_signature_algos }}"
       ansible.builtin.assert:
         that:
-          - "_ssh_algorithms | flatten | select('match', '^(mlkem1024|ssh-mldsa)') is not truthy"
+          - "_ssh_algorithms | flatten | select('match', '^(mlkem1024|ssh-mldsa|sk-ecdsa-sha2-nistp384)') is not truthy"
           - "ssh_harden_crypto_kex_algos | flatten is truthy"
           - "ssh_harden_crypto_pubkey_accepted_algos | flatten is truthy"
           - "ssh_client_host_key_algos | flatten is truthy"
           - "ssh_harden_crypto_ca_signature_algos | flatten is truthy"
           - "ssh_mldsa_key_types == []"
+
+    # Synthetic capabilities cover optional signatures even before the installed OpenSSH supports them.
+    - name: Verify optional signature selection with and without PQ required
+      vars:
+        _ssh_optional_pubkeys:
+          - ssh-mldsa44-ed25519
+          - ssh-mldsa44-ed25519-cert
+          - ssh-mldsa87-p384
+          - ssh-mldsa87-p384-cert
+          - sk-ecdsa-sha2-nistp384@openssh.com
+          - sk-ecdsa-sha2-nistp384-cert-v01@openssh.com
+        _ssh_optional_signatures: "{{ _ssh_optional_pubkeys | reject('search', '-cert') | list }}"
+        ansible_facts:
+          ssh_algorithms:
+            key-sig: "{{ item.0.pubkey }}"
+            sig: "{{ item.0.ca }}"
+        ssh_harden_crypto_post_quantum_required: "{{ item.1 }}"
+      ansible.builtin.assert:
+        that:
+          - "ssh_harden_crypto_pubkey_accepted_algos | flatten | select('match', '^(ssh-mldsa|sk-ecdsa-)') | list
+            == item.0.pubkey"
+          - "ssh_harden_crypto_ca_signature_algos | flatten | select('match', '^(ssh-mldsa|sk-ecdsa-)') | list
+            == item.0.ca | reject('search', '-cert') | list"
+          - "ssh_harden_crypto_ca_signature_algos | flatten | select('search', '-cert') is not truthy"
+          - "ssh_harden_crypto_host_key_algos | flatten | select('match', '^sk-') is not truthy"
+          - "ssh_harden_crypto_host_key_algos | flatten | select('match', '^ssh-mldsa') | list
+            == item.0.pubkey | select('match', '^ssh-mldsa') | list"
+          - "('ssh-ed25519' in ssh_harden_crypto_host_key_algos | flatten) == (not item.1)"
+          - "'ssh-ed25519' in ssh_harden_crypto_pubkey_accepted_algos | flatten"
+          - "'ssh-ed25519' in ssh_harden_crypto_ca_signature_algos | flatten"
+      loop: "{{ [
+          {'pubkey': [], 'ca': []},
+          {'pubkey': _ssh_optional_pubkeys, 'ca': []},
+          {'pubkey': [], 'ca': _ssh_optional_pubkeys},
+          {'pubkey': _ssh_optional_pubkeys, 'ca': _ssh_optional_signatures},
+        ] | product([false, true]) | list }}"
 
     - name: Expect the AllowUsers lockout assertion to fail without the ansible user
       block:

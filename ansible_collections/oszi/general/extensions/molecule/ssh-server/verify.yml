@@ -1,3 +1,6 @@
 ---
+- name: Import the SSH capability queries
+  ansible.builtin.import_playbook: ../ssh/verify-capabilities.yml
+
 - name: Import the shared verify playbook
   ansible.builtin.import_playbook: oszi.utils.molecule.verify
