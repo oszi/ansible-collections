@@ -34,8 +34,14 @@ ssh_harden_crypto_kex_algos:
 
 # User keys retain the classical algorithms even when PQ is required for KEX and server host keys.
 ssh_harden_crypto_pubkey_accepted_algos:
-  - "{{ ['ssh-mldsa44-ed25519', 'ssh-mldsa44-ed25519-cert', 'ssh-mldsa87-p384', 'ssh-mldsa87-p384-cert']
-    | select('in', ansible_facts.ssh_algorithms['key-sig']) | list }}"
+  - "{{ [
+      'ssh-mldsa44-ed25519',
+      'ssh-mldsa44-ed25519-cert',
+      'ssh-mldsa87-p384',
+      'ssh-mldsa87-p384-cert',
+      'sk-ecdsa-sha2-nistp384@openssh.com',
+      'sk-ecdsa-sha2-nistp384-cert-v01@openssh.com',
+    ] | select('in', ansible_facts.ssh_algorithms['key-sig']) | list }}"
   - ssh-ed25519
   - ssh-ed25519-cert-v01@openssh.com
   - sk-ssh-ed25519@openssh.com
@@ -57,13 +63,16 @@ ssh_client_host_key_algos: ["-ecdsa-sha2-nistp256*,sk-*,webauthn-*"]
 
 # Hardware keys cannot be host keys. sshd only offers keys loaded through HostKey/HostCertificate.
 ssh_harden_crypto_host_key_algos: "{{ ssh_harden_crypto_pubkey_accepted_algos | flatten | reject('match', '^sk-') | list
-  if not ssh_harden_crypto_post_quantum_required else ssh_harden_crypto_pubkey_accepted_algos | flatten
-  | reject('match', '^sk-') | select('match', '^ssh-mldsa') | list }}"
+  if not ssh_harden_crypto_post_quantum_required
+  else ssh_harden_crypto_pubkey_accepted_algos | flatten | select('match', '^ssh-mldsa') | list }}"
 
 # CA signatures use plain signatures rather than certificate algorithms.
 ssh_harden_crypto_ca_signature_algos:
-  - "{{ ['ssh-mldsa44-ed25519', 'ssh-mldsa87-p384']
-    | select('in', ansible_facts.ssh_algorithms['sig']) | list }}"
+  - "{{ [
+      'ssh-mldsa44-ed25519',
+      'ssh-mldsa87-p384',
+      'sk-ecdsa-sha2-nistp384@openssh.com',
+    ] | select('in', ansible_facts.ssh_algorithms['sig']) | list }}"
   - ssh-ed25519
   - sk-ssh-ed25519@openssh.com
   - ecdsa-sha2-nistp384

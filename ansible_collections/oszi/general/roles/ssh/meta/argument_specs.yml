@@ -174,11 +174,11 @@ argument_specs:
             user key algorithms and required RSA size as the server
           - Restricts to strong ciphers, MACs, key exchange and host key algorithms; required RSA size is 3072 for
             host keys and user keys, on the client also for the host keys of the servers it connects to
-          - Uses explicit algorithm lists; ML-DSA and mlkem1024nistp384-sha384 are included only when reported by
-            ssh -Q. Missing or empty facts omit these entries; the remaining algorithms are static
+          - Uses explicit algorithm lists; ML-DSA, FIDO ECDSA P-384 and mlkem1024nistp384-sha384 are included only when
+            reported by ssh -Q. Missing or empty facts omit these entries; the remaining algorithms are static
           - KEX prefers ML-KEM, then SNTRUP, with ECDH P-384/P-521 and DH group 16 fallbacks. Standalone Curve25519
             and P-256 remain excluded, including P-256 hybrids
-          - Signature algorithms prefer ML-DSA, Ed25519, FIDO Ed25519 for user keys, ECDSA P-384/P-521, then RSA
+          - Signature algorithms prefer ML-DSA, FIDO ECDSA P-384, Ed25519, FIDO Ed25519, ECDSA P-384/P-521, then RSA
             with SHA-256 or SHA-512, including certificate variants
           - Server host key algorithms are the user key algorithms without security keys; sshd offers only keys loaded
             from O(ssh_host_keys). A HostCertificate in O(ssh_server_config_extra) is needed to offer a host certificate
