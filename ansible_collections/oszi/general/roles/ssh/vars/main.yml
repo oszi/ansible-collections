@@ -99,16 +99,28 @@ ssh_server_config_path: /etc/ssh/sshd_config
 # Directory path for authorized_keys files if ssh_authorized_keys_immutable is true.
 ssh_authorized_keys_d_path: "/etc/ssh/authorized_keys.d"
 
-# Extract the type field of authorized_keys lines, including cert-authority lines, with an optional comma-separated
-# list of options. Anchoring excludes comments; quoted option values may contain spaces, commas and escaped quotes.
-# Key types are lowercase, while every OpenSSH key blob starts with AAAA, so the fields cannot be confused.
-ssh_authorized_key_type_regex: >-
-  (?mx) ^[ \t]*
+# Optional comma-separated list of authorized_keys options, in verbose regex syntax; quoted option values may contain
+# spaces, commas and escaped quotes. Key types are lowercase, while every OpenSSH key blob starts with AAAA,
+# so the fields cannot be confused.
+ssh_authorized_key_options_regex: >-
   (?:(?:
     [A-Za-z][A-Za-z0-9-]*(?:="(?:[^"\\\r\n]|\\"|\\(?!"))*")?
     (?:,|(?=[ \t]))
   )+[ \t]+)?
+
+# Extract the type field of authorized_keys lines, including cert-authority lines. Anchoring excludes comments.
+ssh_authorized_key_type_regex: >-
+  (?mx) ^[ \t]* {{ ssh_authorized_key_options_regex }}
   ([a-z][a-z0-9@._+-]*)[ \t]+AAAA
+
+# Match a whole trimmed authorized_keys line: options, type, padded base64 key blob and an optional comment.
+# The shape catches most editing mistakes, such as missing fields, wrapped lines or truncated blobs,
+# without the cryptographic checks of ssh-keygen.
+ssh_authorized_key_line_regex: >-
+  (?x) ^ {{ ssh_authorized_key_options_regex }}
+  [a-z][a-z0-9@._+-]*[ \t]+
+  AAAA(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?
+  (?:[ \t]+.*)?$
 
 # Match discovered ML-DSA types before embedded classical names. Filename underscores map to keygen hyphens.
 # Longer prefix-sharing types must match first. Captures are type and bits; lookaheads require valid RSA/ECDSA sizes.

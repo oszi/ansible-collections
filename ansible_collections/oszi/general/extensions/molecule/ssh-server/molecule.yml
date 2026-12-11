@@ -1,9 +1,11 @@
 ---
 # Molecule scenario for oszi.general.ssh with the server enabled; shared settings come from ../config.yml.
 # prepare.yml generates a throwaway client key for tester inside each container and seeds stale authorized_keys
-# files with it; converge.yml reads the public key into molecule_ssh_public_key. The private key never leaves
-# the container. ansible_port is ignored by the podman connection but reaches the role through
-# oszi.utils.bootstrap, so sshd must end up on port 2222 despite the distributions' socket units.
+# files with it; converge.yml reads the public key into molecule_ssh_public_key. Where ssh supports it (Fedora),
+# an ML-DSA client key is generated too and reaches ssh_authorized_keys through molecule_ssh_public_key_mldsa: the
+# exclusive files are written verbatim, so the key type unknown to ansible.posix.authorized_key authenticates.
+# The private keys never leave the container. ansible_port is ignored by the podman connection but reaches the
+# role through oszi.utils.bootstrap, so sshd must end up on port 2222 despite the distributions' socket units.
 # The role default host keys apply: Ed25519 and RSA 4096 everywhere, plus the hybrid post-quantum ML-DSA host key
 # wherever supported by ssh -Q. The certificate variant of every offered host key algorithm is listed as well;
 # sshd never offers it without a HostCertificate, so ssh-keyscan sees the plain keys only.
@@ -29,7 +31,7 @@ provisioner:
         # ansible_user (root) must be in the keys and in AllowUsers.
         ssh_authorized_keys:
           root: "{{ molecule_ssh_public_key }}"
-          tester: "{{ molecule_ssh_public_key }}"
+          tester: "{{ [molecule_ssh_public_key, molecule_ssh_public_key_mldsa] | select | join('\n') }}"
           outsider: "{{ molecule_ssh_public_key }}"
         ssh_allow_users: [root, tester, intruder]
         # ssh keeps the first -p it sees, so the port is appended per command.
@@ -75,7 +77,7 @@ provisioner:
           - {cmd: "grep -Fx 'HostKey /etc/ssh/ssh_host_rsa_4096_key' /etc/ssh/sshd_config"}
           # The RSA key is generated with the bits from its filename.
           - {cmd: "ssh-keygen -lf /etc/ssh/ssh_host_rsa_4096_key.pub | cut -d ' ' -f 1", stdout: "4096"}
-          # The bogus extra line seeded by prepare.yml is gone, only the configured key remains.
+          # The bogus extra line seeded by prepare.yml is gone, only the configured keys remain.
           - {cmd: "grep -c '^ssh-ed25519 ' /etc/ssh/authorized_keys.d/tester", stdout: "1"}
           # Effective configuration as sshd -T reports it; keyword case differs between OpenSSH 10.0 and 10.5.
           - {cmd: "sshd -T | grep -Fxi 'port 2222'"}
@@ -145,10 +147,20 @@ provisioner:
           - cmd: "{{ molecule_ssh_client }} -p 2222 -o HostKeyAlgorithms=ssh-mldsa44-ed25519 tester@127.0.0.1 id -un"
             user: tester
             stdout: "tester"
+          # The ML-DSA user key is written verbatim and authenticates; the algorithm restriction skips the
+          # Ed25519 identity of molecule_ssh_client.
+          - {cmd: "wc -l < /etc/ssh/authorized_keys.d/tester", stdout: "2"}
+          - {cmd: "grep -c '^ssh-mldsa44-ed25519 ' /etc/ssh/authorized_keys.d/tester", stdout: "1"}
+          - cmd: "{{ molecule_ssh_client }} -p 2222 -o PubkeyAcceptedAlgorithms=ssh-mldsa44-ed25519
+              -i /home/tester/.ssh/id_mldsa44_ed25519 tester@127.0.0.1 id -un"
+            user: tester
+            stdout: "tester"
       debian:
         molecule_prepare_packages: [openssh-client]
         molecule_verify_units:
           - {name: ssh.service, active: active, enabled: enabled}
           - {name: ssh.socket, active: inactive, enabled: disabled}
         molecule_verify_paths_distro: []
-        molecule_verify_commands_distro: []
+        molecule_verify_commands_distro:
+          # No ML-DSA client key without ssh support: the Ed25519 key is the only line.
+          - {cmd: "wc -l < /etc/ssh/authorized_keys.d/tester", stdout: "1"}

@@ -2,14 +2,30 @@
 - name: Import the shared prepare playbook
   ansible.builtin.import_playbook: oszi.utils.molecule.prepare
 
-- name: Generate a host key for the uninstall path
+- name: Generate a host key for the uninstall path and throwaway keys for the assertions
   hosts: all
   become: true
   gather_facts: false
   tasks:
+    - name: Set ownership of the seeded SSH directory
+      ansible.builtin.file:
+        path: /home/tester/.ssh
+        state: directory
+        owner: tester
+        group: tester
+        mode: "0755"
+
     # Fedora generates host keys when sshd starts, the Debian family at package installation.
     - name: Ensure an Ed25519 host key exists
       ansible.builtin.command:
         cmd: "ssh-keygen -q -t ed25519 -N '' -f /etc/ssh/ssh_host_ed25519_key"
         creates: "/etc/ssh/ssh_host_ed25519_key"
+      no_log: true
+
+    # verify.yml feeds the public halves to the hardened crypto assertion, which the line check precedes.
+    - name: Generate throwaway ECDSA keys
+      ansible.builtin.command:
+        cmd: "ssh-keygen -q -t ecdsa -b {{ item }} -N '' -C throwaway -f /root/molecule_ecdsa{{ item }}"
+        creates: "/root/molecule_ecdsa{{ item }}"
+      loop: [256, 384]
       no_log: true

@@ -1,4 +1,7 @@
 ---
+# Immutable files are exclusive, validated in asserts, and written verbatim,
+# bypassing ansible.posix.authorized_key and its limitations.
+
 - name: Ensure root-owned authorized_keys directory exists
   ansible.builtin.file:
     path: "{{ ssh_authorized_keys_d_path }}"
@@ -8,33 +11,38 @@
     # Users must be able to read their authorized_keys files.
     mode: "0711"
 
-- name: Manage SSH authorized_keys files
-  ansible.posix.authorized_key:
-    user: "{{ item.key }}"
-    key: "{{ item.value }}"
-    exclusive: "{{ ssh_authorized_keys_exclusive }}"
-    path: "{{ [ssh_authorized_keys_d_path, item.key] | path_join }}"
-    manage_dir: false
-  with_dict: "{{ ssh_authorized_keys }}"
+# A looped getent keeps only the last item's facts, hence the registered results.
+- name: Look up the users' primary groups
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ item }}"
+    # Check mode may only have simulated creation of the users.
+    fail_key: "{{ not ansible_check_mode }}"
+  loop: "{{ ssh_authorized_keys.keys() }}"
+  register: _ssh_authorized_keys_passwd_result
 
-- name: Ensure authorized_keys files are root-owned
-  when: not ansible_check_mode
-  ansible.builtin.file:
-    path: "{{ [ssh_authorized_keys_d_path, item] | path_join }}"
+# Root-owned, readable by the user's primary group: sshd reads the file as the user.
+- name: Write SSH authorized_keys files
+  vars:
+    _ssh_passwd: "{{ _ssh_authorized_keys_passwd_result.results
+      | map(attribute='ansible_facts.getent_passwd') | combine }}"
+  ansible.builtin.copy:
+    content: "{{ item.value | trim }}\n"
+    dest: "{{ [ssh_authorized_keys_d_path, item.key] | path_join }}"
     owner: "root"
-    # Leave the group as set by ansible.posix.authorized_key.
+    group: "{{ _ssh_passwd[item.key][2] | default(omit) }}"
     mode: "0640"
-  with_items: "{{ ssh_authorized_keys.keys() }}"
+  loop: "{{ ssh_authorized_keys | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
 
 - name: Find all root-owned authorized_keys files
-  when: ssh_authorized_keys_exclusive
   ansible.builtin.find:
     paths: ["{{ ssh_authorized_keys_d_path }}/"]
     file_type: "file"
   register: _ssh_authorized_keys_found
 
 - name: Remove leftover root-owned authorized_keys files
-  when: ssh_authorized_keys_exclusive
   ansible.builtin.file:
     path: "{{ [ssh_authorized_keys_d_path, item] | path_join }}"
     state: "absent"

@@ -2,15 +2,46 @@
 # Molecule scenario for oszi.general.ssh with ssh_client_config_enabled false; shared settings come from ../config.yml.
 # The container guard disables the server as in the ssh scenario, so the role only removes the seeded client drop-in
 # and leaves the distribution ssh_config and its own drop-ins alone: ssh -G still reports the distribution settings.
+# The authorized keys are enabled explicitly in the non-exclusive mode, so ansible.posix.authorized_key adds the
+# placeholder keys to the users' own ~/.ssh/authorized_keys and keeps the pre-existing key seeded for tester.
 provisioner:
   inventory:
     group_vars:
       all:
+        users_list:
+          - name: tester
+            shell: /bin/bash
         ssh_client_config_enabled: false
+        ssh_authorized_keys_enabled: true
+        ssh_authorized_keys_exclusive: false
+        ssh_authorized_keys:
+          root: "{{ molecule_ssh_placeholder_key }} root"
+          tester: "{{ molecule_ssh_placeholder_key }} tester"
+        # A well-formed but worthless Ed25519 key.
+        molecule_ssh_placeholder_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
         molecule_prepare_seed_verify_absent: true
+        molecule_prepare_seed_files:
+          - path: /home/tester/.ssh/authorized_keys
+            content: "{{ molecule_ssh_pre_existing_key }}\n"
+            owner: tester
+            group: tester
+            mode: "0600"
+        molecule_ssh_pre_existing_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB
+          pre-existing"
         molecule_verify_paths:
           - {path: /etc/ssh/ssh_config.d/10-ansible-managed.conf, state: absent}
           - {path: /etc/ssh/ssh_config, mode: "0644", owner: root, group: root}
+          # Non-exclusive: the pre-existing key survives next to the managed one.
+          - path: /home/tester/.ssh/authorized_keys
+            mode: "0600"
+            owner: tester
+            group: tester
+            lines: ["{{ molecule_ssh_pre_existing_key }}", "{{ ssh_authorized_keys.tester }}"]
+          - path: /root/.ssh/authorized_keys
+            mode: "0600"
+            owner: root
+            group: root
+            lines: ["{{ ssh_authorized_keys.root }}"]
         molecule_verify_commands: "{{ molecule_verify_commands_common + molecule_verify_commands_distro }}"
         molecule_verify_commands_common:
           - {cmd: "grep -Fx 'Include /etc/ssh/ssh_config.d/*.conf' /etc/ssh/ssh_config"}

@@ -161,6 +161,81 @@
             fail_msg: "Unexpected failure: {{ ansible_failed_task.name }}: {{ ansible_failed_result }}"
             quiet: true
 
+    - name: Expect the immutable authorized_keys assertion to fail without exclusive keys
+      block:
+        - name: Include the ssh role with immutable but non-exclusive keys
+          ansible.builtin.include_role:
+            name: oszi.general.ssh
+            apply:
+              check_mode: true
+          vars:
+            ssh_server_disabled: false
+            ssh_manage_packages: false
+            ssh_authorized_keys_exclusive: false
+            ssh_authorized_keys_immutable: true
+
+        - name: Fail if the role did not stop
+          ansible.builtin.fail:
+            msg: "The ssh role accepted immutable authorized_keys without exclusive keys"
+      rescue:
+        - name: Assert the immutable authorized_keys assertion stopped the role
+          ansible.builtin.assert:
+            that:
+              - "ansible_failed_task.name == 'Assert prerequisites for immutable authorized_keys'"
+            fail_msg: "Unexpected failure: {{ ansible_failed_task.name }}: {{ ansible_failed_result }}"
+            quiet: true
+
+    - name: Expect the empty authorized keys assertion to fail with a blank value
+      block:
+        - name: Include the ssh role with a blank value in ssh_authorized_keys
+          ansible.builtin.include_role:
+            name: oszi.general.ssh
+            apply:
+              check_mode: true
+          vars:
+            ssh_server_disabled: false
+            ssh_manage_packages: false
+            ssh_authorized_keys:
+              root: "  "
+
+        - name: Fail if the role did not stop
+          ansible.builtin.fail:
+            msg: "The ssh role accepted a blank value in ssh_authorized_keys"
+      rescue:
+        - name: Assert the empty authorized keys assertion stopped the role
+          ansible.builtin.assert:
+            that:
+              - "ansible_failed_task.name == 'Assert that the authorized keys are not empty'"
+            fail_msg: "Unexpected failure: {{ ansible_failed_task.name }}: {{ ansible_failed_result }}"
+            quiet: true
+
+    - name: Expect malformed authorized keys to fail before configuration
+      block:
+        - name: Include the ssh role with a valid key followed by malformed input
+          ansible.builtin.include_role:
+            name: oszi.general.ssh
+            apply:
+              check_mode: true
+          vars:
+            ssh_server_disabled: false
+            ssh_manage_packages: false
+            ssh_authorized_keys:
+              root: |-
+                {{ molecule_ssh_placeholder_key }} valid
+                not-a-public-key
+
+        - name: Fail if the role did not stop
+          ansible.builtin.fail:
+            msg: "The ssh role accepted malformed authorized keys"
+      rescue:
+        - name: Assert the well-formed keys assertion stopped the role
+          ansible.builtin.assert:
+            that:
+              - "ansible_failed_task.name == 'Assert that the exclusive authorized keys are well-formed'"
+              - "'not-a-public-key' in (ansible_failed_result.results | map(attribute='msg') | join('\n'))"
+            fail_msg: "Unexpected failure: {{ ansible_failed_task.name }}: {{ ansible_failed_result }}"
+            quiet: true
+
     # The role default adds the ML-DSA host key with post-quantum required, so the Ed25519-only key list is explicit.
     # Without ML-DSA support, the empty host key algorithm list is rejected before the configured keys are checked.
     - name: Expect the hardened crypto assertion to fail with post-quantum required but no ML-DSA host key
@@ -215,9 +290,18 @@
             fail_msg: "Unexpected failure: {{ ansible_failed_task.name }}: {{ ansible_failed_result }}"
             quiet: true
 
+    - name: Read the throwaway ECDSA public keys generated in prepare
+      ansible.builtin.slurp:
+        src: "/root/molecule_ecdsa{{ item }}.pub"
+      loop: [256, 384]
+      register: _molecule_ecdsa_keys_result
+
     # Hardened crypto rejects P-256 user keys but accepts P-384 certificate authorities; root is the ansible user,
-    # so the earlier assertions pass.
+    # so the earlier assertions pass. The keys are well-formed, so the line check of exclusive keys passes first.
     - name: Expect the authorized keys assertion to fail with P-256 keys
+      vars:
+        _molecule_ecdsa256_key: "{{ _molecule_ecdsa_keys_result.results[0].content | b64decode | trim }}"
+        _molecule_ecdsa384_key: "{{ _molecule_ecdsa_keys_result.results[1].content | b64decode | trim }}"
       block:
         - name: Include the ssh role with an ECDSA key and an ECDSA CA in ssh_authorized_keys
           ansible.builtin.include_role:
@@ -229,9 +313,9 @@
             ssh_manage_packages: false
             ssh_authorized_keys:
               root: |-
-                ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA placeholder
-                command="echo ignored,cert-authority",restrict ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBAAAAAAA placeholder
-                cert-authority ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBAAAAAAA placeholder
+                {{ molecule_ssh_placeholder_key }} placeholder
+                command="echo ignored,cert-authority",restrict {{ _molecule_ecdsa256_key }}
+                cert-authority {{ _molecule_ecdsa384_key }}
 
         - name: Fail if the role did not stop
           ansible.builtin.fail:
@@ -269,6 +353,7 @@
             quiet: true
 
     # public exports the role vars, so the extraction task below can use ssh_authorized_key_type_regex.
+    # The placeholder blobs pass the line check of exclusive keys, which only looks at the shape of the lines.
     - name: Accept supported authorized keys with options and comments containing key-like text
       ansible.builtin.include_role:
         name: oszi.general.ssh

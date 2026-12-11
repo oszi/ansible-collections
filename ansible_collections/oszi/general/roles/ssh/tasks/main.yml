@@ -31,7 +31,9 @@
     - name: Include SSH authorized_keys tasks
       when: ssh_authorized_keys_enabled
       ansible.builtin.include_tasks:
-        file: "authorized-keys-{{ ssh_authorized_keys_immutable | ternary('immutable', 'default') }}.yml"
+        file: "authorized-keys-{{ 'immutable' if ssh_authorized_keys_immutable
+          else 'exclusive' if ssh_authorized_keys_exclusive
+          else 'default' }}.yml"
 
     - name: Include SSH server config tasks
       when: not ssh_server_disabled and ssh_server_config_overridable

@@ -7,16 +7,50 @@
 # block, so the drop-in wins without replacing /etc/ssh/ssh_config; the default host keys include ML-DSA
 # when supported by ssh -Q. The global settings use the role default of ssh_client_config_extra, loaded from
 # the defaults file rather than copied here. verify.yml also drives the role's lockout assertions in check mode.
+# The authorized keys are enabled explicitly despite the disabled server: the default exclusive mode writes the
+# placeholder keys verbatim to the users' own ~/.ssh/authorized_keys, replacing the stale file seeded for tester
+# and tightening the directory seeded by the shared prepare. Root is the ansible user, so the check-mode
+# assertions in verify.yml keep failing on the assertions they target.
 # Group_vars replace lists as a whole, so the command list is built from _common, _extra and _distro parts.
 provisioner:
   inventory:
     group_vars:
       all:
+        users_list:
+          - name: tester
+            shell: /bin/bash
+        ssh_authorized_keys_enabled: true
+        ssh_authorized_keys:
+          root: "{{ molecule_ssh_placeholder_key }} root"
+          tester: |-
+            {{ molecule_ssh_placeholder_key }} tester
+            from="0.0.0.0/0",restrict,command="echo text" {{ molecule_ssh_placeholder_key }} tester-restricted
+        # A well-formed but worthless Ed25519 key.
+        molecule_ssh_placeholder_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
         molecule_prepare_packages: [openssh-server]
+        molecule_prepare_seed_files:
+          - path: /home/tester/.ssh/authorized_keys
+            content: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA stale\n"
+            owner: tester
+            group: tester
+            mode: "0644"
         molecule_verify_role_defaults_file: "${MOLECULE_PROJECT_DIRECTORY}/roles/ssh/defaults/main.yml"
         molecule_verify_paths:
           - {path: /etc/ssh/sshd_config, state: absent}
           - {path: /etc/ssh/authorized_keys.d, state: absent}
+          # Seeded tester:tester 0755; the role tightens permissions as the user.
+          - {path: /home/tester/.ssh, state: directory, mode: "0700", owner: tester, group: tester}
+          # The seeded stale key is gone, the configured lines are written verbatim.
+          - path: /home/tester/.ssh/authorized_keys
+            mode: "0600"
+            owner: tester
+            group: tester
+            content: "{{ ssh_authorized_keys.tester }}\n"
+          - path: /root/.ssh/authorized_keys
+            mode: "0600"
+            owner: root
+            group: root
+            content: "{{ ssh_authorized_keys.root }}\n"
           # Pre-existing host keys are left alone.
           - {path: /etc/ssh/ssh_host_ed25519_key, mode: "0600", owner: root}
           # The extra lines are written verbatim.

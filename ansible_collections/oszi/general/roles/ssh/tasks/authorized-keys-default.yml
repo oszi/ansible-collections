@@ -1,11 +1,13 @@
 ---
-# Unmanaged users retain their existing authorized_keys,
-# there is no need to check lockout conditions here.
+# Users retain their existing authorized keys, no need to check lockout conditions.
+# ansible.posix.authorized_key validates keys, validation is skipped in asserts.
 
 - name: Manage SSH authorized_keys files (default paths)
   ansible.posix.authorized_key:
     user: "{{ item.key }}"
     key: "{{ item.value }}"
-    exclusive: "{{ ssh_authorized_keys_exclusive }}"
+    exclusive: false
     manage_dir: true
-  with_dict: "{{ ssh_authorized_keys }}"
+  loop: "{{ ssh_authorized_keys | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"

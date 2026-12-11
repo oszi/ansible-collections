@@ -62,3 +62,5 @@ ssh_host_keys: "{{ (ssh_mldsa_key_types | default([]) | map('replace', '-', '_')
 ssh_extra_packages:
   - "{{ ['openssh-client'] if ansible_facts.os_family == 'Debian' else [] }}"
   - "{{ ['openssh-clients'] if ansible_facts.os_family == 'RedHat' else [] }}"
+  # Become with unprivileged users for authorized-keys-exclusive.yml
+  - acl

@@ -39,11 +39,14 @@ argument_specs:
 
       ssh_authorized_keys:
         description:
-          - Dictionary of authorized SSH keys by username to configure when O(ssh_authorized_keys_enabled) is true
-          - Keys are usernames, values are SSH public keys (multiple keys can be separated by newlines)
-          - OpenSSH 10.6+ servers accept `ssh-mldsa44-ed25519` user keys by default, but the ansible.posix.authorized_key
-            module (2.2.2 and earlier) rejects them as invalid and, when O(ssh_authorized_keys_exclusive) is true, removes
-            such lines from the managed files; users with ML-DSA keys cannot be managed here until the module supports them
+          - Dictionary of authorized SSH keys by username to configure when O(ssh_authorized_keys_enabled) is true;
+            keys are usernames, values are SSH public keys (multiple keys can be separated by newlines);
+            values must not be empty. Exclusive values are checked line by line for the authorized_keys shape
+            (options, type, padded base64 key, comment) before any file is replaced, without the cryptographic checks
+            of ssh-keygen; comments and blank lines are allowed alongside the keys
+          - When O(ssh_authorized_keys_exclusive) is true, the values are written verbatim, so every key type the server
+            accepts works, such as `ssh-mldsa44-ed25519` on OpenSSH 10.6+; uses `become_user` to isolate user home
+            directories; when false, ansible.posix.authorized_key merges the keys and rejects key types it does not know
           - |-
             Advanced example with multiple keys and restrictions:
             ```yaml
@@ -57,8 +60,9 @@ argument_specs:
 
       ssh_authorized_keys_exclusive:
         description:
-          - When true, only keys specified in O(ssh_authorized_keys) are retained in managed users' authorized_keys files
-          - Also controls whether to clean up leftover authorized_keys when O(ssh_authorized_keys_immutable) is true
+          - When true, the managed users' authorized_keys files are written from O(ssh_authorized_keys) alone
+            (ansible.builtin.copy); when false, the keys are added to the existing files (ansible.posix.authorized_key)
+          - Required by O(ssh_authorized_keys_immutable), which also removes leftover files of unmanaged users
         type: bool
         required: false
         default: true
@@ -69,8 +73,8 @@ argument_specs:
             to `/etc/ssh/authorized_keys.d/%u` (root-owned) from the default `.ssh/authorized_keys`
           - Only ansible managed keys will be active when migrating from one location to the other, as if O(ssh_allow_users)
             would be set to all users in O(ssh_authorized_keys)
-          - Requires O(ssh_server_config_overridable) to be true to change the locations; ansible_user must be part of
-            O(ssh_authorized_keys) to prevent an accidental lockout
+          - Requires O(ssh_server_config_overridable) to be true to change the locations and O(ssh_authorized_keys_exclusive)
+            to be true; ansible_user must be part of O(ssh_authorized_keys) to prevent an accidental lockout
           - Default is true when O(ssh_authorized_keys_exclusive) and O(ssh_server_config_overridable) are both true,
             and O(ssh_server_disabled) is false
         type: bool
@@ -182,8 +186,8 @@ argument_specs:
             with SHA-256 or SHA-512, including certificate variants
           - Server host key algorithms are the user key algorithms without security keys; sshd offers only keys loaded
             from O(ssh_host_keys). A HostCertificate in O(ssh_server_config_extra) is needed to offer a host certificate
-          - The client removes ECDSA P-256 and security key algorithms from the OpenSSH default host key algorithms,
-            so the key types already in known_hosts stay preferred; an explicit list would disable that
+          - The client config removes ECDSA P-256 from the OpenSSH default host key algorithms, so the key types
+            already in known_hosts stay preferred; an explicit list would disable that
           - User key algorithms and CA signatures accept ECDSA P-384/P-521 but reject P-256, including FIDO ECDSA
             P-256. The role checks configured authorized key types before applying hardened configuration, including
             cert-authority entries; issued certificates and keys of unmanaged users cannot be checked

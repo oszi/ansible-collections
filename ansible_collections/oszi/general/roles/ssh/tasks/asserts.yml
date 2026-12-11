@@ -40,12 +40,41 @@
       - ssh_harden_crypto_ca_signature_algos | flatten is truthy
     fail_msg: "An SSH algorithm type list is empty"
 
+- name: Assert that the authorized keys are not empty
+  when: ssh_authorized_keys_enabled
+  ansible.builtin.assert:
+    that:
+      - "ssh_authorized_keys.values() | map('trim') | reject('truthy') is not truthy"
+    fail_msg: "Empty values in ssh_authorized_keys would lock the users out"
+
+# Exclusive files are written verbatim, so each user needs at least one well-formed key line before any file
+# is replaced; blank lines and comments are allowed alongside.
+- name: Assert that the exclusive authorized keys are well-formed
+  when: ssh_authorized_keys_enabled and ssh_authorized_keys_exclusive
+  vars:
+    _ssh_key_lines: "{{ item.value.splitlines() | map('trim') | reject('match', '#|$') }}"
+    _ssh_malformed_lines: "{{ _ssh_key_lines | reject('match', ssh_authorized_key_line_regex) }}"
+  ansible.builtin.assert:
+    that:
+      - "_ssh_key_lines is truthy"
+      - "_ssh_malformed_lines is not truthy"
+    fail_msg: >-
+      ssh_authorized_keys for {{ item.key }} {{ 'has no public key' if _ssh_key_lines is not truthy
+      else 'has lines that are not authorized_keys entries (options, type, base64 key, comment): '
+      ~ _ssh_malformed_lines | join(' | ') }}
+    quiet: true
+  loop: "{{ ssh_authorized_keys | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
 - name: Assert prerequisites for immutable authorized_keys
   when: ssh_authorized_keys_enabled and ssh_authorized_keys_immutable
   ansible.builtin.assert:
     that:
       # To change AuthorizedKeysFile to ssh_authorized_keys_d_path.
       - not ssh_server_disabled and ssh_server_config_overridable
+      # Root-owned files are written from the inventory alone.
+      - ssh_authorized_keys_exclusive
       # To prevent lockout with an unprepared inventory.
       - ssh_authorized_keys is truthy
       # To prevent lockout after changing AuthorizedKeysFile.

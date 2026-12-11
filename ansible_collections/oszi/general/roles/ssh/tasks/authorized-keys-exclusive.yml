@@ -1,0 +1,28 @@
+---
+# Unmanaged users retain their existing authorized keys, no need to check lockout conditions.
+# Exclusive files are validated in asserts, and written verbatim, bypassing ansible.posix.authorized_key.
+# Become isolates users' home directories and defines the primary owner and group.
+
+- name: Ensure the users' .ssh directories exist
+  become: true
+  become_user: "{{ item.key }}"
+  ansible.builtin.file:
+    path: "~{{ item.key }}/.ssh"
+    state: "directory"
+    owner: "{{ item.key }}"
+    mode: "0700"
+  loop: "{{ ssh_authorized_keys | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: Write SSH authorized_keys files (default paths)
+  become: true
+  become_user: "{{ item.key }}"
+  ansible.builtin.copy:
+    content: "{{ item.value | trim }}\n"
+    dest: "~{{ item.key }}/.ssh/authorized_keys"
+    owner: "{{ item.key }}"
+    mode: "0600"
+  loop: "{{ ssh_authorized_keys | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"

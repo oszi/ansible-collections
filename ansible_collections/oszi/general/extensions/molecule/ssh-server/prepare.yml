@@ -33,6 +33,23 @@
         creates: "/home/tester/.ssh/id_ed25519"
       no_log: true
 
+    - name: Query the supported key types
+      ansible.builtin.command:
+        cmd: "ssh -Q key"
+      register: _ssh_server_key_types_result
+      changed_when: false
+      check_mode: false
+
+    # ssh-keygen takes the type with a hyphen (OpenSSH 10.6+); the ML-DSA login is verified on Fedora only.
+    - name: Generate the ML-DSA client key inside the container
+      when: "'ssh-mldsa44-ed25519' in _ssh_server_key_types_result.stdout_lines"
+      become: true
+      become_user: tester
+      ansible.builtin.command:
+        cmd: "ssh-keygen -q -t mldsa44-ed25519 -N '' -C molecule-mldsa -f /home/tester/.ssh/id_mldsa44_ed25519"
+        creates: "/home/tester/.ssh/id_mldsa44_ed25519"
+      no_log: true
+
     - name: Read the public key
       ansible.builtin.slurp:
         src: "/home/tester/.ssh/id_ed25519.pub"

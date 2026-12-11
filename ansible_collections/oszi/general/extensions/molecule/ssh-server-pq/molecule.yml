@@ -2,9 +2,9 @@
 # Molecule scenario for oszi.general.ssh with ssh_harden_crypto_post_quantum_required on Fedora only: OpenSSH 10.0
 # (Debian 13) and 10.2 (Ubuntu 26.04) predate the ML-DSA host key type and reject the algorithm names.
 # Both host keys are listed to show that the Ed25519 key is loaded but no longer offered. prepare.yml generates
-# a throwaway Ed25519 client key for tester, since user key algorithms are not restricted and
-# ansible.posix.authorized_key cannot manage ML-DSA user keys; converge.yml reads the public key into
-# molecule_ssh_public_key. ansible_port reaches the role through oszi.utils.bootstrap, like in ssh-server.
+# a throwaway Ed25519 client key for tester, since user key algorithms are not restricted (the ML-DSA user key
+# login is covered by ssh-server); converge.yml reads the public key into molecule_ssh_public_key.
+# ansible_port reaches the role through oszi.utils.bootstrap, like in ssh-server.
 # Fedora's crypto-policies (DEFAULT, 20260713) lack ssh-mldsa44-ed25519 in the client PubkeyAcceptedAlgorithms, and
 # the Fedora ssh patch limits the proposed HostKeyAlgorithms to that set; the client drop-in of the role lists
 # the algorithm in PubkeyAcceptedAlgorithms and takes precedence, so the test client needs no override.
