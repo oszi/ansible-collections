@@ -6,8 +6,8 @@
 # exclusive files are written verbatim, so the key type unknown to ansible.posix.authorized_key authenticates.
 # The private keys never leave the container. ansible_port is ignored by the podman connection but reaches the
 # role through oszi.utils.bootstrap, so sshd must end up on port 2222 despite the distributions' socket units.
-# The role default host keys apply: Ed25519 and RSA 4096 everywhere, plus the hybrid post-quantum ML-DSA host key
-# wherever supported by ssh -Q. The certificate variant of every offered host key algorithm is listed as well;
+# The role default host keys are extended with RSA 4096: Ed25519 and ECDSA P-384 everywhere, plus the hybrid
+# post-quantum ML-DSA host key wherever supported by ssh -Q. Every offered host key algorithm has a certificate variant;
 # sshd never offers it without a HostCertificate, so ssh-keyscan sees the plain keys only.
 # The role also writes the client drop-in, so the logins below run with the hardened client crypto unless a
 # command line option overrides it; the ssh scenario verifies the client configuration itself.
@@ -28,6 +28,8 @@ provisioner:
           - name: outsider
             shell: /bin/bash
         ssh_server_disabled: false
+        # converge.yml loads the defaults so RSA coverage also exercises an explicit host key override.
+        ssh_host_keys: "{{ molecule_ssh_role_defaults.ssh_host_keys + ['/etc/ssh/ssh_host_rsa_4096_key'] }}"
         # ansible_user (root) must be in the keys and in AllowUsers.
         ssh_authorized_keys:
           root: "{{ molecule_ssh_public_key }}"
@@ -42,6 +44,8 @@ provisioner:
           - {path: /etc/ssh/sshd_config, mode: "0600", owner: root, group: root}
           - {path: /etc/ssh/ssh_host_ed25519_key, mode: "0600", owner: root}
           - {path: /etc/ssh/ssh_host_ed25519_key.pub, mode: "0644", owner: root}
+          - {path: /etc/ssh/ssh_host_ecdsa_384_key, mode: "0600", owner: root}
+          - {path: /etc/ssh/ssh_host_ecdsa_384_key.pub, mode: "0644", owner: root}
           - {path: /etc/ssh/ssh_host_rsa_4096_key, mode: "0600", owner: root}
           - {path: /etc/ssh/ssh_host_rsa_4096_key.pub, mode: "0644", owner: root}
           # Seeded 0755 by prepare.yml; the role tightens it.
@@ -60,11 +64,11 @@ provisioner:
         molecule_verify_commands: "{{ molecule_verify_commands_common + molecule_verify_commands_distro }}"
         molecule_verify_commands_common:
           - cmd: "grep -c '^HostKey ' /etc/ssh/sshd_config"
-            stdout: "{{ (2 + molecule_ssh_mldsa_key_types | length) | string }}"
-          # Every default host key is offered, including newly supported ML-DSA types; ECDSA is not configured.
+            stdout: "{{ (3 + molecule_ssh_mldsa_key_types | length) | string }}"
+          # Every default host key and the explicit RSA key are offered, including newly supported ML-DSA types.
           - cmd: "ssh-keyscan -p 2222 -t {{ (['ed25519', 'rsa', 'ecdsa'] + molecule_ssh_mldsa_key_types) | join(',') | quote }}
               127.0.0.1 2>/dev/null | grep -v '^#' | cut -d ' ' -f 2 | sort -u | paste -sd ,"
-            stdout: "{{ (['ssh-ed25519', 'ssh-rsa'] + molecule_ssh_mldsa_key_types
+            stdout: "{{ (['ssh-ed25519', 'ecdsa-sha2-nistp384', 'ssh-rsa'] + molecule_ssh_mldsa_key_types
               | map('regex_replace', '^', 'ssh-') | list) | sort | join(',') }}"
           - cmd: "sshd -T | grep -Fxi 'kexalgorithms {{ molecule_ssh_kex_algos }}'"
           - cmd: "sshd -T | grep -Fxi 'pubkeyacceptedalgorithms {{ molecule_ssh_pubkey_algos }}'"
@@ -74,8 +78,10 @@ provisioner:
           - {cmd: "grep -Fx 'AuthorizedKeysFile /etc/ssh/authorized_keys.d/%u' /etc/ssh/sshd_config"}
           - {cmd: "grep -Fx 'AllowUsers root tester intruder' /etc/ssh/sshd_config"}
           - {cmd: "grep -Fx 'HostKey /etc/ssh/ssh_host_ed25519_key' /etc/ssh/sshd_config"}
+          - {cmd: "grep -Fx 'HostKey /etc/ssh/ssh_host_ecdsa_384_key' /etc/ssh/sshd_config"}
           - {cmd: "grep -Fx 'HostKey /etc/ssh/ssh_host_rsa_4096_key' /etc/ssh/sshd_config"}
-          # The RSA key is generated with the bits from its filename.
+          # The ECDSA and RSA keys are generated with the bits from their filenames.
+          - {cmd: "ssh-keygen -lf /etc/ssh/ssh_host_ecdsa_384_key.pub | cut -d ' ' -f 1", stdout: "384"}
           - {cmd: "ssh-keygen -lf /etc/ssh/ssh_host_rsa_4096_key.pub | cut -d ' ' -f 1", stdout: "4096"}
           # The bogus extra line seeded by prepare.yml is gone, only the configured keys remain.
           - {cmd: "grep -c '^ssh-ed25519 ' /etc/ssh/authorized_keys.d/tester", stdout: "1"}
@@ -114,8 +120,11 @@ provisioner:
           - cmd: "{{ molecule_ssh_client }} -p 2222 -o KexAlgorithms=diffie-hellman-group16-sha512 tester@127.0.0.1 id -un"
             user: tester
             stdout: "tester"
-          # Either classical host key authenticates the server; RSA accepts SHA-256 and SHA-512.
+          # Every classical host key authenticates the server; RSA accepts SHA-256 and SHA-512.
           - cmd: "{{ molecule_ssh_client }} -p 2222 -o HostKeyAlgorithms=ssh-ed25519 tester@127.0.0.1 id -un"
+            user: tester
+            stdout: "tester"
+          - cmd: "{{ molecule_ssh_client }} -p 2222 -o HostKeyAlgorithms=ecdsa-sha2-nistp384 tester@127.0.0.1 id -un"
             user: tester
             stdout: "tester"
           - cmd: "{{ molecule_ssh_client }} -p 2222 -o HostKeyAlgorithms=rsa-sha2-512 tester@127.0.0.1 id -un"

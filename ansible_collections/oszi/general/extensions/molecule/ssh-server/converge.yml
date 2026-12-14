@@ -5,6 +5,11 @@
   become: true
   gather_facts: false
   tasks:
+    - name: Load SSH defaults for the host key override
+      ansible.builtin.include_vars:
+        file: "../../../roles/ssh/defaults/main.yml"
+        name: "molecule_ssh_role_defaults"
+
     - name: Read the public key
       ansible.builtin.slurp:
         src: "/home/tester/.ssh/id_ed25519.pub"

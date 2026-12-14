@@ -58,7 +58,7 @@ ssh_harden_crypto_post_quantum_required: false
 # List of host keys (see ssh_host_key_regex); hardened crypto offers the algorithms of the listed key types:
 ssh_host_keys: "{{ (ssh_mldsa_key_types | default([]) | map('replace', '-', '_')
   | map('regex_replace', '^(.*)$', '/etc/ssh/ssh_host_\\1_key') | list)
-  + (['/etc/ssh/ssh_host_ed25519_key', '/etc/ssh/ssh_host_rsa_4096_key']
+  + (['/etc/ssh/ssh_host_ed25519_key', '/etc/ssh/ssh_host_ecdsa_384_key']
   if not ssh_harden_crypto_post_quantum_required else []) }}"
 
 # List of extra packages besides openssh-server, installed regardless of ssh_server_disabled:
