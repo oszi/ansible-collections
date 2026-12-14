@@ -236,6 +236,37 @@
             fail_msg: "Unexpected failure: {{ ansible_failed_task.name }}: {{ ansible_failed_result }}"
             quiet: true
 
+    # Only the assertions entrypoint is needed; the converged scenario covers well-formed entries with a marker,
+    # a host list, a port and a comment.
+    - name: Expect malformed global known hosts to fail before configuration
+      block:
+        - name: Include the assertions with a valid entry followed by malformed input
+          ansible.builtin.include_role:
+            name: oszi.general.ssh
+            tasks_from: asserts
+          vars:
+            ssh_server_disabled: true
+            ssh_global_known_hosts: |
+              host.example {{ molecule_ssh_placeholder_key }} valid
+              @unknown-marker host.example {{ molecule_ssh_placeholder_key }}
+              other.example ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA truncated
+              host.example
+
+        - name: Fail if the assertions did not stop
+          ansible.builtin.fail:
+            msg: "The ssh role accepted malformed global known hosts"
+      rescue:
+        - name: Assert the well-formed known hosts assertion stopped the role
+          ansible.builtin.assert:
+            that:
+              - "ansible_failed_task.name == 'Assert that the global known hosts are well-formed'"
+              - "'@unknown-marker' in ansible_failed_result.msg"
+              - "'truncated' in ansible_failed_result.msg"
+              - "'| host.example' in ansible_failed_result.msg"
+              - "'valid' not in ansible_failed_result.msg"
+            fail_msg: "Unexpected failure: {{ ansible_failed_task.name }}: {{ ansible_failed_result }}"
+            quiet: true
+
     # The role default adds the ML-DSA host key with post-quantum required, so the Ed25519-only key list is explicit.
     # Without ML-DSA support, the empty host key algorithm list is rejected before the configured keys are checked.
     - name: Expect the hardened crypto assertion to fail with post-quantum required but no ML-DSA host key

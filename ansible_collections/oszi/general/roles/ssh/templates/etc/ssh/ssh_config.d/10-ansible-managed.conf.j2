@@ -1,4 +1,7 @@
 # {{ ansible_managed }}
+{% if ssh_global_known_hosts %}
+GlobalKnownHostsFile {{ ssh_global_known_hosts_path }}
+{% endif %}
 {% if ssh_client_config_extra %}
 {{ ssh_client_config_extra -}}
 {% endif %}

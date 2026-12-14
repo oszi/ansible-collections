@@ -45,6 +45,10 @@ ssh_client_config_extra: |
   HashKnownHosts no
   UpdateHostKeys yes
 
+# Complete /etc/ssh/ssh_known_hosts contents; empty leaves the file untouched.
+# Written when ssh_client_config_enabled is true.
+ssh_global_known_hosts: ""
+
 # Harden ssh and sshd crypto settings?
 ssh_harden_crypto: true
 # Require supported post-quantum KEX and ML-DSA host key algorithms?

@@ -1,8 +1,25 @@
 ---
 ssh_allow_users: ["david"]
 
+ssh_harden_crypto: true
+ssh_harden_crypto_post_quantum_required: false
+
 ssh_authorized_keys:
   david: "{{ lookup('ansible.builtin.url', 'https://github.com/oszi.keys') }}"
 
 ssh_authorized_keys_exclusive: true
 ssh_authorized_keys_immutable: true
+
+ssh_client_config_extra: |
+  ServerAliveInterval 60
+  ServerAliveCountMax 3
+  GSSAPIAuthentication no
+  HashKnownHosts no
+  UpdateHostKeys yes
+
+  Host *.example.com
+    # Workaround for large RSA or ML-DSA host keys with Ed25519 OpenPGP card client keys.
+    PubkeyAuthentication unbound
+
+ssh_global_known_hosts: |
+  github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl

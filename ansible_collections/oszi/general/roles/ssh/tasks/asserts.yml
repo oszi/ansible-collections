@@ -134,3 +134,18 @@
           Unsupported host key filename: {{ item }}. ML-DSA types must be discovered by ssh;
           hardened ECDSA keys must specify 384 or 521 bits
       loop: "{{ ssh_host_keys }}"
+
+# The global known hosts file is written verbatim and ssh silently skips lines it cannot parse,
+# so malformed entries would only surface as host key prompts or failed connections; blank lines and comments are allowed.
+- name: Assert that the global known hosts are well-formed
+  when: ssh_client_config_enabled and ssh_global_known_hosts is truthy
+  vars:
+    _ssh_malformed_lines: "{{ ssh_global_known_hosts.splitlines() | map('trim') | reject('match', '#|$')
+      | reject('match', ssh_known_hosts_line_regex) }}"
+  ansible.builtin.assert:
+    that:
+      - "_ssh_malformed_lines is not truthy"
+    fail_msg: >-
+      ssh_global_known_hosts has lines that are not known_hosts entries (marker, hosts, type, base64 key, comment):
+      {{ _ssh_malformed_lines | join(' | ') }}
+    quiet: true
