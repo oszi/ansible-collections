@@ -39,16 +39,20 @@ Source-only install; no Ansible Galaxy releases.
 
 **Before making changes, always:**
 1. Read `CONVENTIONS.md` for Core Conventions.
-2. Read all collections' `README.md` for per-collection rules.
+2. Read the affected collections' `README.md` for per-collection rules.
 3. Read `_scripts/tests/MOLECULE.md` when working on molecule tests.
+4. State assumptions, open questions, and success criteria (a test, a reproducer, a check) up front;  
+   if several readings differ materially, ask before implementing.
 
 **While making changes:**
-* Prefer additive, reversible changes; never discard changes you did not create.
+* Prefer additive, reversible changes; remove only the orphans of your own change and never discard others' work.
 * Fix root causes and audit the relevant scope for similar occurrences.
+* Change only what the request and its root-cause audit require; leave adjacent code alone and match existing style.
 * Write self-contained, present-state prose; comments only explain non-obvious intent or invariants.
 * Avoid decorative Unicode; prefer ASCII unless the character is meaningful.
 
 **After making changes:**
+* Verify against the success criteria stated beforehand.
 * Read `_scripts/tests/README.md` and run tests via `_scripts/run-tests.sh`.  
   Do not run molecule unless asked.
 * Never commit changes or create releases yourself.
@@ -76,5 +80,5 @@ Downstream users must not be disclosed; assume the strictest plausible deploymen
 * Do changes follow Core Conventions and per-collection rules?
 * Do changes comply with the Security Model?
 * What production risks could be introduced?
-* What edge cases the author might not have anticipated?
+* What edge cases might the author not have anticipated?
 * Ignore galaxy version bumps; they are automated.
