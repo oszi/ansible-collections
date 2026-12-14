@@ -6,7 +6,7 @@
     owner: "root"
     group: "root"
     mode: "0755"
-  with_items:
+  loop:
     - managed
     - recommended
 
@@ -19,7 +19,7 @@
     mode: "0644"
     state: "hard"
     force: true
-  with_items: "{{ chromium_policies_managed.keys() }}"
+  loop: "{{ chromium_policies_managed.keys() }}"
 
 - name: Install recommended chromium policy links
   ansible.builtin.file:
@@ -30,4 +30,4 @@
     mode: "0644"
     state: "hard"
     force: true
-  with_items: "{{ chromium_policies_recommended.keys() }}"
+  loop: "{{ chromium_policies_recommended.keys() }}"

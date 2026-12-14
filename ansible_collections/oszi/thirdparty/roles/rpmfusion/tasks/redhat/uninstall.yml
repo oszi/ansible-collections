@@ -21,4 +21,4 @@
   ansible.builtin.file:
     path: "{{ item }}"
     state: "absent"
-  with_items: "{{ _rpmfusion_leftovers_found.files | map(attribute='path') }}"
+  loop: "{{ _rpmfusion_leftovers_found.files | map(attribute='path') }}"

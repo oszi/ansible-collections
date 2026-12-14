@@ -21,7 +21,7 @@
   ansible.builtin.file:
     path: "{{ item }}"
     state: "absent"
-  with_items: "{{ google_chrome_deb_absent_paths }}"
+  loop: "{{ google_chrome_deb_absent_paths }}"
   register: _google_chrome_deb_cleanup_result
 
 - name: Install Google Chrome deb repository

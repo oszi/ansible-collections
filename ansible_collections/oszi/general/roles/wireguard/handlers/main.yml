@@ -5,4 +5,4 @@
     state: "restarted"
     daemon_reload: true
     enabled: true
-  with_items: "{{ wireguard_quick_services }}"
+  loop: "{{ wireguard_quick_services }}"

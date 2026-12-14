@@ -15,7 +15,7 @@
   ansible.builtin.file:
     path: "{{ item }}"
     state: "absent"
-  with_items:
+  loop:
     - "{{ fail2ban_local_path }}"
     - "{{ fail2ban_jail_local_path }}"
     - "{{ fail2ban_jail_systemd_firewalld_debian_path }}"

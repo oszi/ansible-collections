@@ -5,17 +5,15 @@
 
 - name: Ensure the users' .ssh directories exist
   become: true
-  become_user: "{{ item.key }}"
+  become_user: "{{ item }}"
   ansible.builtin.file:
-    path: "~{{ item.key }}/.ssh"
+    path: "~{{ item }}/.ssh"
     state: "directory"
-    owner: "{{ item.key }}"
+    owner: "{{ item }}"
     mode: "0700"
-  loop: "{{ ssh_authorized_keys | dict2items }}"
-  loop_control:
-    label: "{{ item.key }}"
+  loop: "{{ ssh_authorized_keys.keys() }}"
 
-- name: Write SSH authorized_keys files (default paths)
+- name: Write SSH authorized_keys files (exclusive, default paths)
   become: true
   become_user: "{{ item.key }}"
   ansible.builtin.copy:

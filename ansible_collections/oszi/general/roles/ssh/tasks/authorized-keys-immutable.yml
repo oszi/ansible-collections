@@ -46,5 +46,5 @@
   ansible.builtin.file:
     path: "{{ [ssh_authorized_keys_d_path, item] | path_join }}"
     state: "absent"
-  with_items: "{{ _ssh_authorized_keys_found.files | map(attribute='path')
+  loop: "{{ _ssh_authorized_keys_found.files | map(attribute='path')
     | map('basename') | reject('in', ssh_authorized_keys.keys()) }}"

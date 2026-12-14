@@ -53,7 +53,7 @@
     ttl: "{{ item.ttl | default(omit) }}"
     state: "{{ item.state | default('present') }}"
     api_token: "{{ cloudflare_dns_api_token }}"
-  with_items: "{{ cloudflare_dns_cname_records }}"
+  loop: "{{ cloudflare_dns_cname_records }}"
 
 - name: Set MX records in CloudFlare
   community.general.cloudflare_dns:
@@ -66,7 +66,7 @@
     ttl: "{{ item.ttl | default(omit) }}"
     state: "{{ item.state | default('present') }}"
     api_token: "{{ cloudflare_dns_api_token }}"
-  with_items: "{{ cloudflare_dns_mx_records }}"
+  loop: "{{ cloudflare_dns_mx_records }}"
 
 - name: Set TXT records in CloudFlare
   community.general.cloudflare_dns:
@@ -78,7 +78,7 @@
     ttl: "{{ item.ttl | default(omit) }}"
     state: "{{ item.state | default('present') }}"
     api_token: "{{ cloudflare_dns_api_token }}"
-  with_items: "{{ cloudflare_dns_txt_records }}"
+  loop: "{{ cloudflare_dns_txt_records }}"
 
 - name: Set extra A records in CloudFlare
   community.general.cloudflare_dns:
@@ -91,7 +91,7 @@
     ttl: "{{ item.ttl | default(omit) }}"
     state: "{{ item.state | default('present') }}"
     api_token: "{{ cloudflare_dns_api_token }}"
-  with_items: "{{ cloudflare_dns_extra_a_records }}"
+  loop: "{{ cloudflare_dns_extra_a_records }}"
 
 - name: Set extra AAAA records in CloudFlare
   community.general.cloudflare_dns:
@@ -104,4 +104,4 @@
     ttl: "{{ item.ttl | default(omit) }}"
     state: "{{ item.state | default('present') }}"
     api_token: "{{ cloudflare_dns_api_token }}"
-  with_items: "{{ cloudflare_dns_extra_aaaa_records }}"
+  loop: "{{ cloudflare_dns_extra_aaaa_records }}"

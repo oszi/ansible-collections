@@ -6,7 +6,7 @@
     owner: "root"
     group: "root"
     mode: "0755"
-  with_items:
+  loop:
     - managed
     - recommended
 
@@ -17,7 +17,9 @@
     owner: "root"
     group: "root"
     mode: "0644"
-  with_dict: "{{ chromium_policies_managed }}"
+  loop: "{{ chromium_policies_managed | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
 
 - name: Install recommended chromium policy files
   ansible.builtin.copy:
@@ -26,4 +28,6 @@
     owner: "root"
     group: "root"
     mode: "0644"
-  with_dict: "{{ chromium_policies_recommended }}"
+  loop: "{{ chromium_policies_recommended | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"

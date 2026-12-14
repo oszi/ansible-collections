@@ -21,7 +21,7 @@
   ansible.builtin.file:
     path: "{{ item }}"
     state: "absent"
-  with_items: "{{ vscode_deb_absent_paths }}"
+  loop: "{{ vscode_deb_absent_paths }}"
   register: _vscode_deb_cleanup_result
 
 # Must be answered before the package installs: the postinst otherwise

@@ -37,7 +37,9 @@
     group: "systemd-network"
     mode: "0640"
   notify: "Restart systemd-networkd"
-  with_dict: "{{ systemd_network_units }}"
+  loop: "{{ systemd_network_units | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
   no_log: true
 
 - name: Set systemd-resolved options
@@ -52,7 +54,9 @@
     mode: "0644"
     no_extra_spaces: true
   notify: "Restart systemd-resolved"
-  with_dict: "{{ systemd_resolved_options }}"
+  loop: "{{ systemd_resolved_options | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
 
 - name: Symlink /etc/resolv.conf
   when: systemd_resolved_enabled

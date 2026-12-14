@@ -20,7 +20,7 @@
     group: "root"
     mode: "0600"
   notify: "Restart wireguard services"
-  with_dict: "{{ wireguard_quick_configs }}"
+  loop: "{{ wireguard_quick_configs | dict2items }}"
   no_log: true
 
 - name: Run handlers immediately
@@ -32,4 +32,4 @@
     state: "started"
     daemon_reload: true
     enabled: true
-  with_items: "{{ wireguard_quick_services }}"
+  loop: "{{ wireguard_quick_services }}"

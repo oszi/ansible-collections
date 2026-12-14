@@ -14,7 +14,7 @@
     # ssh-keygen spells the ML-DSA type with a hyphen; the bits are digits and unaffected by the replace.
     _ssh_keygen_type_argv: "{{ ['-t', '-b'] | zip(item | basename | regex_search(ssh_host_key_regex, '\\1', '\\2')
       | map('replace', '_', '-') | reject('equalto', '')) | flatten }}"
-  with_items: "{{ ssh_host_keys }}"
+  loop: "{{ ssh_host_keys }}"
   notify: "Restart sshd service"
 
 - name: Install the sshd server config file

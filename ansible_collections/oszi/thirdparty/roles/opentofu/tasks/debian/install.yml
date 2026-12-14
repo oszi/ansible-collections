@@ -6,7 +6,7 @@
     owner: "root"
     group: "root"
     mode: "0755"
-  with_items: "{{ opentofu_deb_gpgkey_paths | map('dirname') | unique }}"
+  loop: "{{ opentofu_deb_gpgkey_paths | map('dirname') | unique }}"
 
 - name: Download OpenTofu deb signing keys
   ansible.builtin.get_url:
@@ -16,14 +16,16 @@
     owner: "root"
     group: "root"
     mode: "0644"
-  with_items: "{{ opentofu_deb_gpgkey_list }}"
+  loop: "{{ opentofu_deb_gpgkey_list }}"
+  loop_control:
+    label: "{{ item.path }}"
   register: _opentofu_deb_gpgkey_result
 
 - name: Remove unmanaged OpenTofu deb files
   ansible.builtin.file:
     path: "{{ item }}"
     state: "absent"
-  with_items: "{{ opentofu_deb_absent_paths }}"
+  loop: "{{ opentofu_deb_absent_paths }}"
   register: _opentofu_deb_cleanup_result
 
 - name: Install OpenTofu deb repository

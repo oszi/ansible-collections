@@ -15,7 +15,7 @@
     owner: "root"
     group: "root"
     mode: "0755"
-  with_items: "{{ systemd_system_units.keys() | map('dirname') | reject('equalto', '') | unique }}"
+  loop: "{{ systemd_system_units.keys() | map('dirname') | reject('equalto', '') | unique }}"
 
 - name: Install inventory systemd system unit files
   ansible.builtin.copy:
@@ -25,7 +25,9 @@
     group: "root"
     mode: "0644"
   notify: "Reload systemd"
-  with_dict: "{{ systemd_system_units }}"
+  loop: "{{ systemd_system_units | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
 
 - name: Ensure directory /etc/systemd/system-preset exists
   when: systemd_system_presets is truthy
@@ -44,11 +46,13 @@
     group: "root"
     mode: "0644"
   notify: "Reload systemd"
-  with_dict: "{{ systemd_system_presets }}"
+  loop: "{{ systemd_system_presets | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
 
 - name: Ensure systemd_absent_paths are deleted
   ansible.builtin.file:
     path: "{{ item }}"
     state: "absent"
-  with_items: "{{ systemd_absent_paths }}"
+  loop: "{{ systemd_absent_paths }}"
   notify: "Reload systemd"

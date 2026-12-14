@@ -23,5 +23,5 @@
   ansible.builtin.file:
     path: "{{ item }}"
     state: "absent"
-  with_items: "{{ _podman_leftovers_found.files | map(attribute='path') }}"
+  loop: "{{ _podman_leftovers_found.files | map(attribute='path') }}"
   notify: "Reload systemd"

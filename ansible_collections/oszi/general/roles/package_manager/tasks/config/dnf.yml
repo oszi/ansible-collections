@@ -9,4 +9,4 @@
     owner: "root"
     group: "root"
     mode: "0644"
-  with_dict: "{{ package_manager_dnf_conf }}"
+  loop: "{{ package_manager_dnf_conf | dict2items }}"

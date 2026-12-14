@@ -21,7 +21,7 @@
   ansible.builtin.file:
     path: "{{ item }}"
     state: "absent"
-  with_items: "{{ hashicorp_deb_absent_paths }}"
+  loop: "{{ hashicorp_deb_absent_paths }}"
   register: _hashicorp_deb_cleanup_result
 
 - name: Install Hashicorp deb repository

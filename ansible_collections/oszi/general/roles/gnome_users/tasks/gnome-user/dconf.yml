@@ -4,7 +4,7 @@
     key: "{{ item.key }}"
     value: "{{ item.value }}"
     state: "present"
-  with_dict: "{{ gnome_users_dconf_vars }}"
+  loop: "{{ gnome_users_dconf_vars | dict2items }}"
 
 - name: "Include dconf custom keybindings tasks for user:{{ gnome_users_item }}"
   when: gnome_users_dconf_custom_keybindings is truthy
@@ -27,4 +27,4 @@
           + _gnome_users_dconf_ptyxis_default_profile_uuid.value.strip(\"'\") }}/{{ item.key }}"
         value: "{{ item.value }}"
         state: "present"
-      with_dict: "{{ gnome_users_dconf_ptyxis_terminal_default_profile_vars }}"
+      loop: "{{ gnome_users_dconf_ptyxis_terminal_default_profile_vars | dict2items }}"

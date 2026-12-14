@@ -15,9 +15,9 @@
 - name: Manage python packages with pip
   ansible.builtin.pip:
   args: "{{ item }}"
-  with_items: "{{ python_pip_list }}"
+  loop: "{{ python_pip_list }}"
 
 - name: Manage python packages with pipx
   community.general.pipx:
   args: "{{ item }}"
-  with_items: "{{ python_pipx_list }}"
+  loop: "{{ python_pipx_list }}"

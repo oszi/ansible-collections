@@ -36,4 +36,4 @@
   ansible.builtin.file:
     path: "~{{ item }}/.ssh/authorized_keys"
     state: "absent"
-  with_items: "{{ ssh_authorized_keys.keys() }}"
+  loop: "{{ ssh_authorized_keys.keys() }}"

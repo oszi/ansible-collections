@@ -20,6 +20,6 @@
     owner: "{{ dotfiles_user_info.uid }}"
     group: "{{ dotfiles_user_info.group }}"
     mode: "0640"
-  with_items:
+  loop:
     - "templates/dotfiles/gitconfig.j2"
     - "templates/dotfiles/gitignore.j2"

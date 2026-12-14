@@ -17,12 +17,12 @@
       ansible.builtin.file:  # noqa: risky-file-permissions
         path: "{{ item }}"
         state: "directory"
-      with_items: "{{ podman_quadlets_item.files | map(attribute='dest') | map('dirname') | unique }}"
+      loop: "{{ podman_quadlets_item.files | map(attribute='dest') | map('dirname') | unique }}"
 
     - name: "Copy static files for quadlet {{ podman_quadlets_item.name }}"
       ansible.builtin.copy:
       args: "{{ item }}"
-      with_items: "{{ podman_quadlets_item.files }}"
+      loop: "{{ podman_quadlets_item.files }}"
       register: _podman_quadlets_copy_results
 
 - name: "Run init script for quadlet {{ podman_quadlets_item.name }}"

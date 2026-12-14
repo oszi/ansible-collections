@@ -21,7 +21,7 @@
   ansible.builtin.file:
     path: "{{ item }}"
     state: "absent"
-  with_items: "{{ tailscale_deb_absent_paths }}"
+  loop: "{{ tailscale_deb_absent_paths }}"
   register: _tailscale_deb_cleanup_result
 
 - name: Install Tailscale deb repository

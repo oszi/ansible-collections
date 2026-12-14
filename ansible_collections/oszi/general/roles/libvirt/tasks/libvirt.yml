@@ -27,14 +27,14 @@
 - name: Apply libvirt networks
   community.libvirt.virt_net:
   args: "{{ item }}"
-  with_items: "{{ libvirt_networks }}"
+  loop: "{{ libvirt_networks }}"
 
 - name: Apply libvirt storage pools
   community.libvirt.virt_pool:
   args: "{{ item }}"
-  with_items: "{{ libvirt_pools }}"
+  loop: "{{ libvirt_pools }}"
 
 - name: Apply libvirt domains
   community.libvirt.virt:
   args: "{{ item }}"
-  with_items: "{{ libvirt_domains }}"
+  loop: "{{ libvirt_domains }}"

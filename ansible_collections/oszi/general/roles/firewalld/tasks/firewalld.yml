@@ -58,7 +58,7 @@
     immediate: true
 
 - name: Configure pre-defined firewalld zones
-  with_items: "{{ firewalld_zones }}"
+  loop: "{{ firewalld_zones }}"
   ansible.posix.firewalld:
     interface: "{{ item.interface | default(omit) }}"
     source: "{{ item.source | default(omit) }}"
@@ -69,7 +69,7 @@
     immediate: true
 
 - name: Enable pre-defined rich rules in firewalld
-  with_items: "{{ firewalld_rich_rules }}"
+  loop: "{{ firewalld_rich_rules }}"
   ansible.posix.firewalld:
     rich_rule: "{{ item.rule if item is mapping else item }}"
     zone: "{{ item.zone | default(firewalld_default_zone) }}"
@@ -78,7 +78,7 @@
     immediate: true
 
 - name: Enable pre-defined services in firewalld
-  with_items: "{{ firewalld_services }}"
+  loop: "{{ firewalld_services }}"
   ansible.posix.firewalld:
     service: "{{ item.service if item is mapping else item }}"
     zone: "{{ item.zone | default(firewalld_default_zone) }}"
@@ -87,7 +87,7 @@
     immediate: true
 
 - name: Enable pre-defined ports in firewalld
-  with_items: "{{ firewalld_ports }}"
+  loop: "{{ firewalld_ports }}"
   ansible.posix.firewalld:
     port: "{{ item.port if item is mapping else item }}"
     zone: "{{ item.zone | default(firewalld_default_zone) }}"
@@ -96,7 +96,7 @@
     immediate: true
 
 - name: Set up pre-defined direct rules in firewalld
-  with_items: "{{ firewalld_direct_rules }}"
+  loop: "{{ firewalld_direct_rules }}"
   ansible.builtin.command:
     cmd: "/usr/bin/firewall-cmd --direct --add-rule {{ item }}"
     expand_argument_vars: false
@@ -104,7 +104,7 @@
   changed_when: "'ALREADY_ENABLED' not in _firewalld_direct_rules_result.stderr"
 
 - name: Set up pre-defined direct rules in firewalld permanently
-  with_items: "{{ firewalld_direct_rules }}"
+  loop: "{{ firewalld_direct_rules }}"
   when: firewalld_permanent
   ansible.builtin.command:
     cmd: "/usr/bin/firewall-cmd --permanent --direct --add-rule {{ item }}"

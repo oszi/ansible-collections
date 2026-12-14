@@ -5,7 +5,7 @@
     flatpakrepo_url: "{{ item.value }}"
     method: "{{ flatpak_method }}"
     state: "present"
-  with_dict: "{{ flatpak_remotes }}"
+  loop: "{{ flatpak_remotes | dict2items }}"
 
 - name: Ensure flatpak apps are installed
   community.general.flatpak:
@@ -13,20 +13,20 @@
     remote: "{{ item.value }}"
     method: "{{ flatpak_method }}"
     state: "present"
-  with_dict: "{{ flatpak_apps }}"
+  loop: "{{ flatpak_apps | dict2items }}"
 
 - name: Ensure blacklisted flatpak apps are not installed
   community.general.flatpak:
     name: "{{ item }}"
     method: "{{ flatpak_method }}"
     state: "absent"
-  with_items: "{{ flatpak_blacklisted_apps }}"
+  loop: "{{ flatpak_blacklisted_apps }}"
 
 - name: Ensure app flatpak overrides are set
   ansible.builtin.command: >-
     flatpak override --{{ flatpak_method }} {% for option in item.value
     %} {{ option | quote }} {% endfor %} {{ item.key | quote }}
-  with_dict: "{{ flatpak_app_overrides }}"
+  loop: "{{ flatpak_app_overrides | dict2items }}"
   changed_when: false
 
 - name: Ensure global flatpak overrides are set
@@ -49,10 +49,10 @@
     state: "link"
     follow: false
     force: false
-  with_dict: "{{ flatpak_exports_bin_aliases }}"
+  loop: "{{ flatpak_exports_bin_aliases | dict2items }}"
 
 - name: Remove obsolete files from flatpak/exports/bin
   ansible.builtin.file:
     path: "{{ flatpak_exports_bin_path }}/{{ item }}"
     state: "absent"
-  with_items: "{{ flatpak_exports_bin_aliases_absent }}"
+  loop: "{{ flatpak_exports_bin_aliases_absent }}"

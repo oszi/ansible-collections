@@ -6,10 +6,10 @@
     classic: "{{ item.classic | default(omit) }}"
     dangerous: "{{ item.dangerous | default(omit) }}"
     state: "present"
-  with_items: "{{ snap_packages }}"
+  loop: "{{ snap_packages }}"
 
 - name: Ensure blacklisted snap packages are NOT installed
   community.general.snap:
     name: "{{ item }}"
     state: "absent"
-  with_items: "{{ snap_blacklisted_packages }}"
+  loop: "{{ snap_blacklisted_packages }}"

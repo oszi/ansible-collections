@@ -80,4 +80,4 @@
   ansible.builtin.file:
     path: "{{ item }}"
     state: "absent"
-  with_items: "{{ shell_obsolete_config_files }}"
+  loop: "{{ shell_obsolete_config_files }}"

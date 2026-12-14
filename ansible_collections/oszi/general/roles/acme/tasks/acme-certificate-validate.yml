@@ -41,7 +41,7 @@
         owner: "{{ acme_certificate_item.owner | default(omit) }}"
         group: "{{ acme_certificate_item.group | default(omit) }}"
         mode: "0640"
-      with_items:
+      loop:
         - "cert.pem"
         - "fullchain.pem"
 

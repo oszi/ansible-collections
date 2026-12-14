@@ -3,6 +3,6 @@
   ansible.builtin.file:
     path: "{{ item }}"
     state: "absent"
-  with_items:
+  loop:
     - "{{ k8s_pkgs_rpm_gpgkey_path }}"
     - "{{ k8s_pkgs_rpm_repo_path }}"

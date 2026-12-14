@@ -12,7 +12,7 @@
     sysctl_set: true
     reload: true
     state: "present"
-  with_dict: "{{ baselinux_sysctl_values_default | combine(baselinux_sysctl_values) }}"
+  loop: "{{ baselinux_sysctl_values_default | combine(baselinux_sysctl_values) | dict2items }}"
 
 - name: Set custom hosts in /etc/hosts
   ansible.builtin.lineinfile:
@@ -20,7 +20,7 @@
     line: "{{ item.value }}  {{ item.key }}"
     regexp: '\s+{{ item.key | regex_escape }}\s*$'
     state: "present"
-  with_dict: "{{ baselinux_etc_hosts }}"
+  loop: "{{ baselinux_etc_hosts | dict2items }}"
 
 - name: Set system hostname  # after setting /etc/hosts
   ansible.builtin.hostname:
@@ -34,8 +34,10 @@
     group: "root"
     mode: "0644"
     validate: "udevadm verify %s"
-  with_dict: "{{ baselinux_udev_rules }}"
   notify: "Reload udev rules"
+  loop: "{{ baselinux_udev_rules | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
 
 - name: Install custom sudoers rules
   ansible.builtin.copy:
@@ -45,7 +47,9 @@
     group: "root"
     mode: "0440"
     validate: "visudo -csf %s"
-  with_dict: "{{ baselinux_sudoers_rules_default | combine(baselinux_sudoers_rules) }}"
+  loop: "{{ baselinux_sudoers_rules_default | combine(baselinux_sudoers_rules) | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
 
 # State 'mounted' auto creates the mount point path.
 - name: Create system mounts - fstab entries

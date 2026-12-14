@@ -9,4 +9,6 @@
     zone: "{{ acme_cloudflare_zone }}"
     api_token: "{{ acme_cloudflare_api_token }}"
     state: "present"
-  with_dict: "{{ acme_challenge_item.challenge_data }}"
+  loop: "{{ acme_challenge_item.challenge_data | dict2items }}"
+  loop_control:
+    label: "{{ item.value['dns-01']['record'] }}"

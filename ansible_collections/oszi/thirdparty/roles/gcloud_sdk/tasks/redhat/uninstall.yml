@@ -3,7 +3,7 @@
   ansible.builtin.file:
     path: "{{ item }}"
     state: "absent"
-  with_items:
+  loop:
     - "{{ gcloud_sdk_rpm_gpgkey_path }}"
     - "{{ gcloud_sdk_rpm_repo_path }}"
     - "{{ gcloud_sdk_local_bin_path }}/gcloud-entrypoint.sh"
