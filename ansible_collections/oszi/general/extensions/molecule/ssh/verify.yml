@@ -260,7 +260,7 @@
         - name: Assert the hardened crypto assertion stopped the role without an ML-DSA host key
           ansible.builtin.assert:
             that:
-              - "ansible_failed_task.name == ('Assert prerequisites for hardened crypto'
+              - "ansible_failed_task.name == ('Assert that SSH host keys are present for hardened crypto'
                 if ssh_harden_crypto_host_key_algos | flatten is truthy else 'Assert that there are available algorithms')"
             fail_msg: "Unexpected failure: {{ ansible_failed_task.name }}: {{ ansible_failed_result }}"
             quiet: true

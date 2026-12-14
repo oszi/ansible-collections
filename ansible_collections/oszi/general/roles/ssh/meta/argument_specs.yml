@@ -176,10 +176,9 @@ argument_specs:
           - Whether to harden the SSH cryptographic settings in sshd_config and, when O(ssh_client_config_enabled) is
             true, in the system-wide SSH client drop-in; the client follows the same ciphers, MACs, key exchange,
             user key algorithms and required RSA size as the server
-          - Restricts to strong ciphers, MACs, key exchange and host key algorithms; required RSA size is 3072 for
-            host keys and user keys, on the client also for the host keys of the servers it connects to
           - Uses explicit algorithm lists; ML-DSA, FIDO ECDSA P-384 and mlkem1024nistp384-sha384 are included only when
-            reported by ssh -Q. Missing or empty facts omit these entries; the remaining algorithms are static
+            reported by ssh -Q. Missing or empty facts omit these entries; the remaining algorithms are static;
+            required RSA size is 3072
           - KEX prefers ML-KEM, then SNTRUP, with ECDH P-384/P-521 and DH group 16 fallbacks. Standalone Curve25519
             and P-256 remain excluded, including P-256 hybrids
           - Signature algorithms prefer ML-DSA, FIDO ECDSA P-384, Ed25519, FIDO Ed25519, ECDSA P-384/P-521, then RSA

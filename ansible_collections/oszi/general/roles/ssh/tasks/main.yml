@@ -24,10 +24,6 @@
       ansible.builtin.include_tasks:
         file: "server-{{ (not ssh_server_disabled) | ternary('install', 'uninstall') }}.yml"
 
-    - name: Import SSH client config tasks
-      ansible.builtin.import_tasks:
-        file: client-config.yml
-
     - name: Include SSH authorized_keys tasks
       when: ssh_authorized_keys_enabled
       ansible.builtin.include_tasks:
@@ -43,6 +39,10 @@
     - name: Import SSH server reconciliation tasks
       ansible.builtin.import_tasks:
         file: server-reconciliation.yml
+
+    - name: Import SSH client config tasks after server config
+      ansible.builtin.import_tasks:
+        file: client-config.yml
 
     - name: SSH role completed
       ansible.builtin.assert:
