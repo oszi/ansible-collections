@@ -79,15 +79,16 @@
           - "ssh_mldsa_key_types == []"
 
     # Synthetic capabilities cover optional signatures even before the installed OpenSSH supports them.
+    # The expected lists are in the role's order, which the equality assertions check as well.
     - name: Verify optional signature selection with and without PQ required
       vars:
         _ssh_optional_pubkeys:
-          - ssh-mldsa44-ed25519
-          - ssh-mldsa44-ed25519-cert
-          - ssh-mldsa87-p384
           - ssh-mldsa87-p384-cert
-          - sk-ecdsa-sha2-nistp384@openssh.com
+          - ssh-mldsa87-p384
+          - ssh-mldsa44-ed25519-cert
+          - ssh-mldsa44-ed25519
           - sk-ecdsa-sha2-nistp384-cert-v01@openssh.com
+          - sk-ecdsa-sha2-nistp384@openssh.com
         _ssh_optional_signatures: "{{ _ssh_optional_pubkeys | reject('search', '-cert') | list }}"
         ansible_facts:
           ssh_algorithms:

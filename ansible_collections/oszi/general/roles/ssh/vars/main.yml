@@ -33,27 +33,29 @@ ssh_harden_crypto_kex_algos:
     if not ssh_harden_crypto_post_quantum_required else [] }}"
 
 # User keys retain the classical algorithms even when PQ is required for KEX and server host keys.
+# sshd treats PubkeyAcceptedAlgorithms and HostKeyAlgorithms as sets; the order only decides which RSA signature
+# algorithm the client drop-in uses for RSA identities: SHA-512 first, like the OpenSSH default.
 ssh_harden_crypto_pubkey_accepted_algos:
   - "{{ [
-      'ssh-mldsa44-ed25519',
-      'ssh-mldsa44-ed25519-cert',
-      'ssh-mldsa87-p384',
       'ssh-mldsa87-p384-cert',
-      'sk-ecdsa-sha2-nistp384@openssh.com',
+      'ssh-mldsa87-p384',
+      'ssh-mldsa44-ed25519-cert',
+      'ssh-mldsa44-ed25519',
       'sk-ecdsa-sha2-nistp384-cert-v01@openssh.com',
+      'sk-ecdsa-sha2-nistp384@openssh.com',
     ] | select('in', ansible_facts.ssh_algorithms['key-sig']) | list }}"
-  - ssh-ed25519
-  - ssh-ed25519-cert-v01@openssh.com
-  - sk-ssh-ed25519@openssh.com
-  - sk-ssh-ed25519-cert-v01@openssh.com
-  - ecdsa-sha2-nistp384
   - ecdsa-sha2-nistp384-cert-v01@openssh.com
-  - ecdsa-sha2-nistp521
+  - ecdsa-sha2-nistp384
   - ecdsa-sha2-nistp521-cert-v01@openssh.com
-  - rsa-sha2-256
-  - rsa-sha2-256-cert-v01@openssh.com
-  - rsa-sha2-512
+  - ecdsa-sha2-nistp521
+  - sk-ssh-ed25519-cert-v01@openssh.com
+  - sk-ssh-ed25519@openssh.com
+  - ssh-ed25519-cert-v01@openssh.com
+  - ssh-ed25519
   - rsa-sha2-512-cert-v01@openssh.com
+  - rsa-sha2-512
+  - rsa-sha2-256-cert-v01@openssh.com
+  - rsa-sha2-256
 
 # Host key algorithms the ssh client accepts: the OpenSSH default minus ECDSA P-256 and security keys, which
 # cannot be host keys, leaving ML-DSA hybrid wherever the client supports it, Ed25519, ECDSA P-384/P-521
@@ -69,16 +71,16 @@ ssh_harden_crypto_host_key_algos: "{{ ssh_harden_crypto_pubkey_accepted_algos | 
 # CA signatures use plain signatures rather than certificate algorithms.
 ssh_harden_crypto_ca_signature_algos:
   - "{{ [
-      'ssh-mldsa44-ed25519',
       'ssh-mldsa87-p384',
+      'ssh-mldsa44-ed25519',
       'sk-ecdsa-sha2-nistp384@openssh.com',
     ] | select('in', ansible_facts.ssh_algorithms['sig']) | list }}"
-  - ssh-ed25519
-  - sk-ssh-ed25519@openssh.com
   - ecdsa-sha2-nistp384
   - ecdsa-sha2-nistp521
-  - rsa-sha2-256
+  - sk-ssh-ed25519@openssh.com
+  - ssh-ed25519
   - rsa-sha2-512
+  - rsa-sha2-256
 
 # Min RSA key size for host keys and clients; OpenSSH 9.1+
 ssh_harden_crypto_required_rsa_size: 3072

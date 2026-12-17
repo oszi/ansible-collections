@@ -38,37 +38,38 @@
           {{ _molecule_ssh_capabilities['key-plain'] | select('match', '^ssh-mldsa')
             | map('regex_replace', '^ssh-', '') | list }}
       vars:
+        # Listed in the role's order for the exact sshd -T and ssh -G matches.
         _molecule_ssh_pubkey_algos_optional:
-          - ssh-mldsa44-ed25519
-          - ssh-mldsa44-ed25519-cert
-          - ssh-mldsa87-p384
           - ssh-mldsa87-p384-cert
-          - sk-ecdsa-sha2-nistp384@openssh.com
-          - sk-ecdsa-sha2-nistp384-cert-v01@openssh.com
-        _molecule_ssh_ca_algos_optional:
-          - ssh-mldsa44-ed25519
           - ssh-mldsa87-p384
+          - ssh-mldsa44-ed25519-cert
+          - ssh-mldsa44-ed25519
+          - sk-ecdsa-sha2-nistp384-cert-v01@openssh.com
+          - sk-ecdsa-sha2-nistp384@openssh.com
+        _molecule_ssh_ca_algos_optional:
+          - ssh-mldsa87-p384
+          - ssh-mldsa44-ed25519
           - sk-ecdsa-sha2-nistp384@openssh.com
         _molecule_ssh_classical_pubkey_algos_static:
-          - ssh-ed25519
-          - ssh-ed25519-cert-v01@openssh.com
-          - sk-ssh-ed25519@openssh.com
-          - sk-ssh-ed25519-cert-v01@openssh.com
-          - ecdsa-sha2-nistp384
           - ecdsa-sha2-nistp384-cert-v01@openssh.com
-          - ecdsa-sha2-nistp521
+          - ecdsa-sha2-nistp384
           - ecdsa-sha2-nistp521-cert-v01@openssh.com
-          - rsa-sha2-256
-          - rsa-sha2-256-cert-v01@openssh.com
-          - rsa-sha2-512
-          - rsa-sha2-512-cert-v01@openssh.com
-        _molecule_ssh_classical_ca_algos_static:
-          - ssh-ed25519
+          - ecdsa-sha2-nistp521
+          - sk-ssh-ed25519-cert-v01@openssh.com
           - sk-ssh-ed25519@openssh.com
+          - ssh-ed25519-cert-v01@openssh.com
+          - ssh-ed25519
+          - rsa-sha2-512-cert-v01@openssh.com
+          - rsa-sha2-512
+          - rsa-sha2-256-cert-v01@openssh.com
+          - rsa-sha2-256
+        _molecule_ssh_classical_ca_algos_static:
           - ecdsa-sha2-nistp384
           - ecdsa-sha2-nistp521
-          - rsa-sha2-256
+          - sk-ssh-ed25519@openssh.com
+          - ssh-ed25519
           - rsa-sha2-512
+          - rsa-sha2-256
 
     - name: Build expected server and client host key lists
       ansible.builtin.set_fact:

@@ -196,8 +196,9 @@ argument_specs:
             required RSA size is 3072
           - KEX prefers ML-KEM, then SNTRUP, with ECDH P-384/P-521 and DH group 16 fallbacks. Standalone Curve25519
             and P-256 remain excluded, including P-256 hybrids
-          - Signature algorithms prefer ML-DSA, FIDO ECDSA P-384, Ed25519, FIDO Ed25519, ECDSA P-384/P-521, then RSA
-            with SHA-256 or SHA-512, including certificate variants
+          - User key algorithms are ML-DSA, FIDO ECDSA P-384, ECDSA P-384/P-521, FIDO Ed25519, Ed25519 and RSA with
+            SHA-512 or SHA-256, including certificate variants; sshd treats the list as a set; the order only picks
+            the signature algorithm when the client authenticates with an RSA key
           - Server host key algorithms are the user key algorithms without security keys; sshd offers only keys loaded
             from O(ssh_host_keys). A HostCertificate in O(ssh_server_config_extra) is needed to offer a host certificate
           - The client config removes ECDSA P-256 from the OpenSSH default host key algorithms, so the key types
