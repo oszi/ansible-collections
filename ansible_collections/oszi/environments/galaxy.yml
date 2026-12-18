@@ -3,7 +3,7 @@ namespace: oszi
 name: environments
 
 # Versioned by _scripts/galaxy-release.sh
-version: "5.25.1"
+version: "5.26.0"
 
 description: "Ansible collection for personal, high-level environment roles."
 repository: "https://github.com/oszi/ansible-collections.git"
@@ -16,9 +16,9 @@ license:
 
 dependencies:
   # Pinned by _scripts/galaxy-release.sh
-  "oszi.general": "==5.25.1"
-  "oszi.thirdparty": "==5.25.0"
-  "oszi.utils": "==5.23.0"
+  "oszi.general": "==5.26.0"
+  "oszi.thirdparty": "==5.26.0"
+  "oszi.utils": "==5.26.0"
 
 tags:
   - environments
