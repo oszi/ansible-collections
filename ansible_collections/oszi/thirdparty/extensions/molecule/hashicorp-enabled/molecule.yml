@@ -22,8 +22,8 @@ provisioner:
               - "[hashicorp-test]"
               - "baseurl = {{ molecule_role_defaults.hashicorp_rpm_baseurl }}/stable"
               - "baseurl = {{ molecule_role_defaults.hashicorp_rpm_baseurl }}/test"
-              - "includepkgs = boundary consul consul-template consul-terraform-sync nomad packer terraform
-                terraform-ls vagrant vault waypoint"
+              - "includepkgs = boundary consul consul-template consul-terraform-sync nomad packer terraform terraform-ls vagrant
+                vault waypoint"
               - "gpgkey = file:///etc/pki/rpm-gpg/RPM-GPG-KEY-hashicorp"
               - "gpgcheck = 1"
           - path: /etc/pki/rpm-gpg/RPM-GPG-KEY-hashicorp
@@ -32,11 +32,12 @@ provisioner:
             group: root
             checksum: "{{ molecule_role_defaults.hashicorp_rpm_gpgkey_checksum }}"
         molecule_verify_commands:
-          - {cmd: "dnf repolist --enabled | grep -E '^hashicorp[[:space:]]'"}
-          - {cmd: "! dnf repolist --enabled | grep -E '^hashicorp-test[[:space:]]'"}
+          - cmd: "dnf repolist --enabled | grep -E '^hashicorp[[:space:]]'"
+          - cmd: "! dnf repolist --enabled | grep -E '^hashicorp-test[[:space:]]'"
           # The repository metadata for this Fedora release loads and lists the packages.
-          - {cmd: "dnf makecache --repo hashicorp"}
-          - {cmd: "dnf repoquery --repo hashicorp --latest-limit 1 --qf '%{name}\\n' terraform", stdout: terraform}
+          - cmd: "dnf makecache --repo hashicorp"
+          - cmd: "dnf repoquery --repo hashicorp --latest-limit 1 --qf '%{name}\\n' terraform"
+            stdout: terraform
         molecule_verify_packages:
           absent: [terraform]
       debian:
@@ -56,12 +57,14 @@ provisioner:
             owner: root
             group: root
             checksum: "{{ molecule_role_defaults.hashicorp_deb_gpgkey_checksum }}"
-          - {path: /etc/apt/keyrings/hashicorp.gpg, state: absent}
-          - {path: /etc/apt/sources.list.d/hashicorp.list, state: absent}
+          - path: /etc/apt/keyrings/hashicorp.gpg
+            state: absent
+          - path: /etc/apt/sources.list.d/hashicorp.list
+            state: absent
         molecule_verify_commands:
           # Update from this source only; signature or missing-suite problems surface as W: or E: lines.
-          - cmd: "out=\"$$(apt-get update -o Dir::Etc::SourceList=/etc/apt/sources.list.d/hashicorp.sources
-              -o Dir::Etc::SourceParts=- 2>&1)\" && ! grep -E '^(W|E):' <<<\"$$out\""
-          - {cmd: "apt-cache madison terraform | grep -F apt.releases.hashicorp.com"}
+          - cmd: "out=\"$$(apt-get update -o Dir::Etc::SourceList=/etc/apt/sources.list.d/hashicorp.sources -o Dir::Etc::SourceParts=-
+              2>&1)\" && ! grep -E '^(W|E):' <<<\"$$out\""
+          - cmd: "apt-cache madison terraform | grep -F apt.releases.hashicorp.com"
         molecule_verify_packages:
           absent: [terraform]

@@ -15,7 +15,8 @@ provisioner:
               repo_reenable_on_distupgrade="false"
         molecule_verify_paths: "{{ molecule_verify_paths_common + molecule_verify_paths_distro }}"
         molecule_verify_paths_common:
-          - {path: /etc/default/google-chrome, state: absent}
+          - path: /etc/default/google-chrome
+            state: absent
         molecule_verify_packages:
           absent: [google-chrome-stable, google-chrome-beta, google-chrome-unstable]
       redhat:
@@ -39,9 +40,12 @@ provisioner:
               gpgkey=https://dl.google.com/linux/linux_signing_key.pub
           - path: /etc/pki/rpm-gpg/RPM-GPG-KEY-google-chrome
         molecule_verify_paths_distro:
-          - {path: /etc/yum.repos.d/google-chrome-ansible-managed.repo, state: absent}
-          - {path: /etc/yum.repos.d/google-chrome.repo, state: absent}
-          - {path: /etc/pki/rpm-gpg/RPM-GPG-KEY-google-chrome, state: absent}
+          - path: /etc/yum.repos.d/google-chrome-ansible-managed.repo
+            state: absent
+          - path: /etc/yum.repos.d/google-chrome.repo
+            state: absent
+          - path: /etc/pki/rpm-gpg/RPM-GPG-KEY-google-chrome
+            state: absent
       debian:
         # Each seeded source uses another suite or URI: apt rejects conflicting Signed-By values for one
         # source, which would fail every apt call before the role runs.
@@ -69,9 +73,15 @@ provisioner:
           - path: /etc/apt/keyrings/google-chrome.gpg
           - path: /etc/apt/trusted.gpg.d/google-chrome.gpg
         molecule_verify_paths_distro:
-          - {path: /etc/apt/sources.list.d/google-chrome-ansible-managed.sources, state: absent}
-          - {path: /etc/apt/sources.list.d/google-chrome.sources, state: absent}
-          - {path: /etc/apt/sources.list.d/google-chrome.list, state: absent}
-          - {path: /etc/apt/keyrings/google-chrome.asc, state: absent}
-          - {path: /etc/apt/keyrings/google-chrome.gpg, state: absent}
-          - {path: /etc/apt/trusted.gpg.d/google-chrome.gpg, state: absent}
+          - path: /etc/apt/sources.list.d/google-chrome-ansible-managed.sources
+            state: absent
+          - path: /etc/apt/sources.list.d/google-chrome.sources
+            state: absent
+          - path: /etc/apt/sources.list.d/google-chrome.list
+            state: absent
+          - path: /etc/apt/keyrings/google-chrome.asc
+            state: absent
+          - path: /etc/apt/keyrings/google-chrome.gpg
+            state: absent
+          - path: /etc/apt/trusted.gpg.d/google-chrome.gpg
+            state: absent

@@ -8,5 +8,7 @@ provisioner:
         upower_disabled: true
         molecule_prepare_seed_verify_absent: true
         molecule_verify_paths:
-          - {path: /etc/udev/hwdb.d/61-battery-local.hwdb, state: absent}
-          - {path: /etc/udev/rules.d/61-upower-battery-local.rules, state: absent}
+          - path: /etc/udev/hwdb.d/61-battery-local.hwdb
+            state: absent
+          - path: /etc/udev/rules.d/61-upower-battery-local.rules
+            state: absent

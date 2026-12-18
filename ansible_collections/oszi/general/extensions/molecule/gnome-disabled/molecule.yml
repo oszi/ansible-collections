@@ -15,6 +15,7 @@ provisioner:
           absent: "{{ molecule_verify_packages_absent }}"
         molecule_verify_packages_absent: [usbguard]
         molecule_verify_paths:
-          - {path: /etc/polkit-1/rules.d/50-gnome-usb-protection.rules, state: absent}
+          - path: /etc/polkit-1/rules.d/50-gnome-usb-protection.rules
+            state: absent
       fedora:
         molecule_verify_packages_absent: [usbguard, usbguard-dbus]

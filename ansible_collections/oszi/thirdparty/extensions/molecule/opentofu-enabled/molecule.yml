@@ -15,12 +15,17 @@ provisioner:
       redhat:
         # opentofu_upstream_enabled defaults to false on Fedora: the upstream files must be removed.
         molecule_verify_paths:
-          - {path: /etc/pki/rpm-gpg/RPM-GPG-KEY-opentofu, state: absent}
-          - {path: /etc/pki/rpm-gpg/RPM-GPG-KEY-opentofu-repo, state: absent}
-          - {path: /etc/yum.repos.d/opentofu.repo, state: absent}
+          - path: /etc/pki/rpm-gpg/RPM-GPG-KEY-opentofu
+            state: absent
+          - path: /etc/pki/rpm-gpg/RPM-GPG-KEY-opentofu-repo
+            state: absent
+          - path: /etc/yum.repos.d/opentofu.repo
+            state: absent
         molecule_verify_commands:
-          - {cmd: "tofu version", stdout_contains: "OpenTofu v"}
-          - {cmd: "rpm -q --qf '%{VENDOR}' opentofu", stdout: "Fedora Project"}
+          - cmd: "tofu version"
+            stdout_contains: "OpenTofu v"
+          - cmd: "rpm -q --qf '%{VENDOR}' opentofu"
+            stdout: "Fedora Project"
         molecule_verify_packages:
           present: [opentofu]
           absent: [tofu]
@@ -48,15 +53,20 @@ provisioner:
               Suites: any
               Components: main
               Signed-By: /etc/apt/keyrings/opentofu.gpg /etc/apt/keyrings/opentofu-repo.asc
-          - {path: /etc/apt/keyrings/opentofu.asc, state: absent}
-          - {path: /etc/apt/keyrings/opentofu-repo.gpg, state: absent}
-          - {path: /etc/apt/sources.list.d/opentofu.list, state: absent}
+          - path: /etc/apt/keyrings/opentofu.asc
+            state: absent
+          - path: /etc/apt/keyrings/opentofu-repo.gpg
+            state: absent
+          - path: /etc/apt/sources.list.d/opentofu.list
+            state: absent
         molecule_verify_commands:
-          - {cmd: "tofu version", stdout_contains: "OpenTofu v"}
-          - {cmd: "[ \"$$(head -c 5 /etc/apt/keyrings/opentofu.gpg)\" != \"-----\" ]"}
-          - {cmd: "head -c 14 /etc/apt/keyrings/opentofu-repo.asc", stdout: "-----BEGIN PGP"}
+          - cmd: "tofu version"
+            stdout_contains: "OpenTofu v"
+          - cmd: "[ \"$$(head -c 5 /etc/apt/keyrings/opentofu.gpg)\" != \"-----\" ]"
+          - cmd: "head -c 14 /etc/apt/keyrings/opentofu-repo.asc"
+            stdout: "-----BEGIN PGP"
           # apt accepts the keyrings and the source without warnings.
-          - {cmd: "out=$$(apt-get update 2>&1); ! grep -E '^(W|E):' <<<\"$$out\""}
+          - cmd: "out=$$(apt-get update 2>&1); ! grep -E '^(W|E):' <<<\"$$out\""
         molecule_verify_packages:
           present: [tofu]
           absent: [opentofu]

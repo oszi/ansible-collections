@@ -13,13 +13,22 @@ provisioner:
         molecule_verify_role_defaults_file: "${MOLECULE_PROJECT_DIRECTORY}/roles/k8s_pkgs/defaults/main.yml"
         molecule_verify_paths: "{{ molecule_verify_paths_common + molecule_verify_paths_distro }}"
         molecule_verify_paths_common:
-          - {path: /etc/bash_completion.d/kubectl, mode: "0644", owner: root, group: root}
-          - {path: /usr/local/share/zsh/site-functions/_kubectl, mode: "0644", owner: root, group: root}
+          - path: /etc/bash_completion.d/kubectl
+            mode: "0644"
+            owner: root
+            group: root
+          - path: /usr/local/share/zsh/site-functions/_kubectl
+            mode: "0644"
+            owner: root
+            group: root
         molecule_verify_commands: "{{ molecule_verify_commands_common + molecule_verify_commands_distro }}"
         molecule_verify_commands_common:
-          - {cmd: "kubectl version --client", stdout_contains: "Client Version: {{ molecule_role_defaults.k8s_pkgs_version }}."}
-          - {cmd: "bash -c 'source /etc/bash_completion.d/kubectl && complete -p kubectl'", stdout_contains: "kubectl"}
-          - {cmd: "head -n 1 /usr/local/share/zsh/site-functions/_kubectl", stdout: "#compdef kubectl"}
+          - cmd: "kubectl version --client"
+            stdout_contains: "Client Version: {{ molecule_role_defaults.k8s_pkgs_version }}."
+          - cmd: "bash -c 'source /etc/bash_completion.d/kubectl && complete -p kubectl'"
+            stdout_contains: kubectl
+          - cmd: "head -n 1 /usr/local/share/zsh/site-functions/_kubectl"
+            stdout: "#compdef kubectl"
         molecule_verify_packages:
           present: [kubectl]
       redhat:
@@ -41,7 +50,8 @@ provisioner:
             checksum: "{{ molecule_role_defaults.k8s_pkgs_rpm_gpgkey_checksum }}"
         molecule_verify_commands_distro:
           # Installed from pkgs.k8s.io, not Fedora's kubernetes-client.
-          - {cmd: "dnf repoquery --installed --qf '%{from_repo}\\n' kubectl", stdout: kubernetes}
+          - cmd: "dnf repoquery --installed --qf '%{from_repo}\\n' kubectl"
+            stdout: kubernetes
       debian:
         molecule_verify_paths_distro:
           - path: /etc/apt/sources.list.d/kubernetes.sources
@@ -65,8 +75,10 @@ provisioner:
             owner: root
             group: root
             checksum: "{{ molecule_role_defaults.k8s_pkgs_deb_gpgkey_checksum }}"
-          - {path: /etc/apt/keyrings/kubernetes-apt-keyring.gpg, state: absent}
-          - {path: /etc/apt/sources.list.d/kubernetes.list, state: absent}
+          - path: /etc/apt/keyrings/kubernetes-apt-keyring.gpg
+            state: absent
+          - path: /etc/apt/sources.list.d/kubernetes.list
+            state: absent
         molecule_verify_commands_distro:
           # The installed version has the pinned priority (above the distribution's kubectl on Debian)
           # and comes from pkgs.k8s.io.

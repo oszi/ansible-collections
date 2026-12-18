@@ -8,5 +8,6 @@ provisioner:
         molecule_verify_packages:
           absent: [firewalld]
         molecule_verify_commands:
-          - {cmd: "systemctl show --property=LoadState --value firewalld.service", stdout: "not-found"}
-          - {cmd: "! command -v firewall-cmd"}
+          - cmd: "systemctl show --property=LoadState --value firewalld.service"
+            stdout: not-found
+          - cmd: "! command -v firewall-cmd"

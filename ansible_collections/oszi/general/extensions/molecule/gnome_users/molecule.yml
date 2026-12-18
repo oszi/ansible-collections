@@ -23,8 +23,8 @@ provisioner:
           - /org/gnome/desktop/thumbnailers/disable-all
           - /org/gnome/desktop/wm/keybindings/show-desktop
           - /org/gnome/shell/extensions/user-theme/name
-        gnome_users_dconf_vars: "{{ gnome_users_dconf_vars_default | dict2items
-          | selectattr('key', 'in', molecule_gnome_users_dconf_keys) | items2dict }}"
+        gnome_users_dconf_vars: "{{ gnome_users_dconf_vars_default | dict2items | selectattr('key', 'in', molecule_gnome_users_dconf_keys)
+          | items2dict }}"
         gnome_users_dconf_custom_keybindings:
           - binding: "'<Super>Return'"
             command: "'ptyxis --new-window'"
@@ -35,28 +35,54 @@ provisioner:
         # prepare.yml creates ~/Pictures only, so the Screencasts symlink is skipped (no ~/Videos).
         gnome_users_screenshots_path: /home/tester/Captures
         molecule_verify_paths:
-          - {path: /home/tester/.themes, state: directory, owner: tester, group: tester}
+          - path: /home/tester/.themes
+            state: directory
+            owner: tester
+            group: tester
           - path: /home/tester/.themes/transparent/gnome-shell/gnome-shell.css
             mode: "0644"
             owner: tester
             group: tester
-          - {path: /home/tester/.config/dconf/user, owner: tester, group: tester}
-          - {path: /home/tester/Captures, state: directory, mode: "0750", owner: tester, group: tester}
-          - {path: /home/tester/Pictures/Screenshots, state: link, src: /home/tester/Captures, owner: tester}
-          - {path: /home/tester/Videos, state: absent}
+          - path: /home/tester/.config/dconf/user
+            owner: tester
+            group: tester
+          - path: /home/tester/Captures
+            state: directory
+            mode: "0750"
+            owner: tester
+            group: tester
+          - path: /home/tester/Pictures/Screenshots
+            state: link
+            src: /home/tester/Captures
+            owner: tester
+          - path: /home/tester/Videos
+            state: absent
           # Nothing is written for root.
-          - {path: /root/.config/dconf, state: absent}
+          - path: /root/.config/dconf
+            state: absent
         molecule_verify_commands: "{{ molecule_verify_commands_common + molecule_verify_commands_distro }}"
         molecule_verify_commands_common:
-          - {cmd: "dconf read /org/gnome/desktop/interface/clock-format", user: tester, stdout: "'24h'"}
+          - cmd: "dconf read /org/gnome/desktop/interface/clock-format"
+            user: tester
+            stdout: "'24h'"
           - cmd: "dconf read /org/gnome/desktop/input-sources/xkb-options"
             user: tester
             stdout: "['apple:alupckeys', 'kpdl:dotoss', 'lv3:ralt_alt']"
-          - {cmd: "dconf read /org/gnome/desktop/input-sources/sources", user: tester, stdout: "[('xkb', 'us'), ('xkb', 'hu')]"}
-          - {cmd: "dconf read /org/gnome/desktop/session/idle-delay", user: tester, stdout: "uint32 0"}
-          - {cmd: "dconf read /org/gnome/desktop/thumbnailers/disable-all", user: tester, stdout: "false"}
-          - {cmd: "dconf read /org/gnome/desktop/wm/keybindings/show-desktop", user: tester, stdout: "@as []"}
-          - {cmd: "dconf read /org/gnome/shell/extensions/user-theme/name", user: tester, stdout: "'transparent'"}
+          - cmd: "dconf read /org/gnome/desktop/input-sources/sources"
+            user: tester
+            stdout: "[('xkb', 'us'), ('xkb', 'hu')]"
+          - cmd: "dconf read /org/gnome/desktop/session/idle-delay"
+            user: tester
+            stdout: "uint32 0"
+          - cmd: "dconf read /org/gnome/desktop/thumbnailers/disable-all"
+            user: tester
+            stdout: "false"
+          - cmd: "dconf read /org/gnome/desktop/wm/keybindings/show-desktop"
+            user: tester
+            stdout: "@as []"
+          - cmd: "dconf read /org/gnome/shell/extensions/user-theme/name"
+            user: tester
+            stdout: "'transparent'"
           # Custom keybinding attributes and the key-map helper pointing at them.
           - cmd: "dconf read /org/gnome/settings-daemon/plugins/media-keys/custom-keybindings"
             user: tester
@@ -65,17 +91,26 @@ provisioner:
             user: tester
             stdout: "[/]\nbinding='<Super>Return'\ncommand='ptyxis --new-window'\nname='Terminal'"
           # The Ptyxis profile settings land under the seeded default profile UUID.
-          - {cmd: "dconf read /org/gnome/Ptyxis/Profiles/0123abcd/scrollback-lines", user: tester, stdout: "uint32 20000"}
+          - cmd: "dconf read /org/gnome/Ptyxis/Profiles/0123abcd/scrollback-lines"
+            user: tester
+            stdout: "uint32 20000"
           # The theme's CSS is the role's file, not an empty copy.
-          - {cmd: "grep -q '#panel' /home/tester/.themes/transparent/gnome-shell/gnome-shell.css", user: tester}
+          - cmd: "grep -q '#panel' /home/tester/.themes/transparent/gnome-shell/gnome-shell.css"
+            user: tester
       fedora:
         molecule_prepare_packages: [dconf, dbus-daemon, python3-psutil, python3-gobject-base]
         molecule_verify_commands_distro:
-          - {cmd: "dconf read /org/gnome/desktop/interface/gtk-theme", user: tester, stdout: "'Adwaita'"}
+          - cmd: "dconf read /org/gnome/desktop/interface/gtk-theme"
+            user: tester
+            stdout: "'Adwaita'"
       debian:
         molecule_prepare_packages: [dconf-cli, dconf-service, dbus-bin, python3-psutil, python3-gi]
         molecule_verify_commands_distro:
-          - {cmd: "dconf read /org/gnome/desktop/interface/gtk-theme", user: tester, stdout: "'Adwaita'"}
+          - cmd: "dconf read /org/gnome/desktop/interface/gtk-theme"
+            user: tester
+            stdout: "'Adwaita'"
       ubuntu:
         molecule_verify_commands_distro:
-          - {cmd: "dconf read /org/gnome/desktop/interface/gtk-theme", user: tester, stdout: "'Yaru-dark'"}
+          - cmd: "dconf read /org/gnome/desktop/interface/gtk-theme"
+            user: tester
+            stdout: "'Yaru-dark'"

@@ -11,10 +11,11 @@ provisioner:
         molecule_verify_packages:
           absent: [snapd]
         molecule_verify_commands:
-          - {cmd: "! command -v snap"}
+          - cmd: "! command -v snap"
       debian:
         molecule_verify_packages:
           present: [snapd]
         molecule_verify_commands:
           # The first line is the snap client version; sed reads the whole output, so snap never gets SIGPIPE.
-          - {cmd: "snap version | sed -n 1p", stdout_contains: "snap "}
+          - cmd: "snap version | sed -n 1p"
+            stdout_contains: "snap "

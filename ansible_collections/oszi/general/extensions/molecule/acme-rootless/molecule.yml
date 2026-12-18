@@ -15,11 +15,21 @@ provisioner:
         acme_revoke_paths: ["~/.letsencrypt/live/molecule"]
         # The default empty passphrase leaves the key unencrypted; idempotence proves it is not regenerated.
         molecule_verify_paths:
-          - {path: /home/tester/.letsencrypt, state: directory, mode: "0755", owner: tester, group: tester}
-          - {path: /home/tester/.letsencrypt/account.pem, mode: "0640", owner: tester, group: tester}
-          - {path: /home/tester/.letsencrypt/live, state: absent}
-          - {path: /etc/letsencrypt, state: absent}
-          - {path: /root/.letsencrypt, state: absent}
+          - path: /home/tester/.letsencrypt
+            state: directory
+            mode: "0755"
+            owner: tester
+            group: tester
+          - path: /home/tester/.letsencrypt/account.pem
+            mode: "0640"
+            owner: tester
+            group: tester
+          - path: /home/tester/.letsencrypt/live
+            state: absent
+          - path: /etc/letsencrypt
+            state: absent
+          - path: /root/.letsencrypt
+            state: absent
         molecule_verify_commands:
           - cmd: |
               python3 - <<'PY'

@@ -169,10 +169,22 @@
     - name: Verify failed metadata refreshes remain retryable
       ansible.builtin.include_tasks: tasks/refresh-failure.yml
       loop:
-        - {name: create, source_present: false, enabled: true, manage_repository: true}
-        - {name: replace, source_present: true, enabled: true, manage_repository: true}
-        - {name: disable, source_present: true, enabled: false, manage_repository: true}
-        - {name: external, source_present: true, enabled: true, manage_repository: false}
+        - name: create
+          source_present: false
+          enabled: true
+          manage_repository: true
+        - name: replace
+          source_present: true
+          enabled: true
+          manage_repository: true
+        - name: disable
+          source_present: true
+          enabled: false
+          manage_repository: true
+        - name: external
+          source_present: true
+          enabled: true
+          manage_repository: false
       loop_control:
         loop_var: _package_manager_backports_failure_case
         label: "{{ _package_manager_backports_failure_case.name }}"

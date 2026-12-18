@@ -11,14 +11,16 @@ provisioner:
         # Seeded into every kept keyring and compared back byte for byte.
         molecule_keyring_content: "# Seeded by molecule as a shared Microsoft keyring\n"
         molecule_verify_commands:
-          - {cmd: "! command -v code"}
+          - cmd: "! command -v code"
         molecule_verify_packages:
           absent: [code, code-exploration, code-insiders]
       redhat:
         molecule_prepare_seed_files:
-          - {path: /etc/pki/rpm-gpg/RPM-GPG-KEY-microsoft, content: "{{ molecule_keyring_content }}"}
+          - path: /etc/pki/rpm-gpg/RPM-GPG-KEY-microsoft
+            content: "{{ molecule_keyring_content }}"
         molecule_verify_paths:
-          - {path: /etc/yum.repos.d/vscode.repo, state: absent}
+          - path: /etc/yum.repos.d/vscode.repo
+            state: absent
           - path: /etc/pki/rpm-gpg/RPM-GPG-KEY-microsoft
             mode: "0644"
             owner: root
@@ -26,12 +28,17 @@ provisioner:
             content: "{{ molecule_keyring_content }}"
       debian:
         molecule_prepare_seed_files:
-          - {path: /etc/apt/keyrings/packages.microsoft.asc, content: "{{ molecule_keyring_content }}"}
-          - {path: /etc/apt/keyrings/packages.microsoft.gpg, content: "{{ molecule_keyring_content }}"}
-          - {path: /etc/apt/trusted.gpg.d/microsoft.gpg, content: "{{ molecule_keyring_content }}"}
+          - path: /etc/apt/keyrings/packages.microsoft.asc
+            content: "{{ molecule_keyring_content }}"
+          - path: /etc/apt/keyrings/packages.microsoft.gpg
+            content: "{{ molecule_keyring_content }}"
+          - path: /etc/apt/trusted.gpg.d/microsoft.gpg
+            content: "{{ molecule_keyring_content }}"
         molecule_verify_paths:
-          - {path: /etc/apt/sources.list.d/vscode.sources, state: absent}
-          - {path: /etc/apt/sources.list.d/vscode.list, state: absent}
+          - path: /etc/apt/sources.list.d/vscode.sources
+            state: absent
+          - path: /etc/apt/sources.list.d/vscode.list
+            state: absent
           - path: /etc/apt/keyrings/packages.microsoft.asc
             mode: "0644"
             owner: root

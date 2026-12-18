@@ -74,24 +74,53 @@ provisioner:
               - dest: /srv/kubeold
             uninstall_files: true
         molecule_verify_paths:
-          - {path: /etc/containers/kube, state: directory, mode: "0755", owner: root, group: root}
-          - {path: /etc/containers/kube/test.yaml, mode: "0644", owner: root, group: root}
-          - {path: /srv/kubetest/index.html, mode: "0644", owner: root, group: root}
-          - {path: /srv/kubetest/init, state: directory, mode: "0750", owner: root, group: root}
-          - {path: /srv/kubetest/init/stamp, owner: root, group: root}
-          - {path: /srv/kubespec/multi.yaml, mode: "0644", owner: root, group: root}
-          - {path: /etc/containers/kube/old.yaml, state: absent}
-          - {path: /srv/kubeold, state: absent}
-          - {path: /srv/kubeold.marker, state: absent}
+          - path: /etc/containers/kube
+            state: directory
+            mode: "0755"
+            owner: root
+            group: root
+          - path: /etc/containers/kube/test.yaml
+            mode: "0644"
+            owner: root
+            group: root
+          - path: /srv/kubetest/index.html
+            mode: "0644"
+            owner: root
+            group: root
+          - path: /srv/kubetest/init
+            state: directory
+            mode: "0750"
+            owner: root
+            group: root
+          - path: /srv/kubetest/init/stamp
+            owner: root
+            group: root
+          - path: /srv/kubespec/multi.yaml
+            mode: "0644"
+            owner: root
+            group: root
+          - path: /etc/containers/kube/old.yaml
+            state: absent
+          - path: /srv/kubeold
+            state: absent
+          - path: /srv/kubeold.marker
+            state: absent
         molecule_verify_commands:
-          - {cmd: "systemd-escape --template=podman-kube@.service /etc/containers/kube/test.yaml",
-             stdout: "podman-kube@-etc-containers-kube-test.yaml.service"}
-          - {cmd: "systemctl cat podman-kube@-etc-containers-kube-test.yaml.service | grep -F 'kube play'"}
-          - {cmd: "cat /srv/kubetest/index.html", stdout: "molecule"}
-          - {cmd: "systemctl cat podman-kube@-srv-kubespec-multi.yaml.service | grep -F 'kube play'"}
+          - cmd: "systemd-escape --template=podman-kube@.service /etc/containers/kube/test.yaml"
+            stdout: podman-kube@-etc-containers-kube-test.yaml.service
+          - cmd: "systemctl cat podman-kube@-etc-containers-kube-test.yaml.service | grep -F 'kube play'"
+          - cmd: "cat /srv/kubetest/index.html"
+            stdout: molecule
+          - cmd: "systemctl cat podman-kube@-srv-kubespec-multi.yaml.service | grep -F 'kube play'"
         molecule_verify_units:
           # Enabled by prepare.yml, disabled by the present_disabled state.
-          - {name: podman-kube@-etc-containers-kube-test.yaml.service, active: inactive, enabled: disabled}
-          - {name: podman-kube@-srv-kubespec-multi.yaml.service, active: inactive, enabled: disabled}
+          - name: podman-kube@-etc-containers-kube-test.yaml.service
+            active: inactive
+            enabled: disabled
+          - name: podman-kube@-srv-kubespec-multi.yaml.service
+            active: inactive
+            enabled: disabled
           # Enabled by prepare.yml, disabled by the uninstall path.
-          - {name: podman-kube@-etc-containers-kube-old.yaml.service, active: inactive, enabled: disabled}
+          - name: podman-kube@-etc-containers-kube-old.yaml.service
+            active: inactive
+            enabled: disabled

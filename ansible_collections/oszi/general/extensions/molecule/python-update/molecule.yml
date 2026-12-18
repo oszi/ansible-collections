@@ -29,19 +29,22 @@ provisioner:
           - name: pycowsay
             global: true
         molecule_converge_roles:
-          - {name: oszi.general.python}
-          - {name: oszi.general.python, tasks_from: update}
+          - name: oszi.general.python
+          - name: oszi.general.python
+            tasks_from: update
         molecule_verify_commands:
           # The old releases from prepare are gone.
-          - {cmd: "[ \"$$(/opt/molecule-venv/bin/python -c 'import six; print(six.__version__)')\" != 1.15.0 ]"}
-          - {cmd: "pipx list --global --short", stdout_contains: "pycowsay "}
-          - {cmd: "! grep -Fx 'pycowsay 0.0.0.1' <<<\"$$(pipx list --global --short)\""}
+          - cmd: "[ \"$$(/opt/molecule-venv/bin/python -c 'import six; print(six.__version__)')\" != 1.15.0 ]"
+          - cmd: "pipx list --global --short"
+            stdout_contains: "pycowsay "
+          - cmd: "! grep -Fx 'pycowsay 0.0.0.1' <<<\"$$(pipx list --global --short)\""
           - cmd: >-
               /opt/molecule-venv/bin/python -m pip list --outdated --format=json
               | python3 -c 'import json, sys; print(sum(package["name"].lower() == "six" for package in json.load(sys.stdin)))'
             stdout: "0"
-          - {cmd: "! /opt/molecule-venv/bin/python -c 'import idna' 2>/dev/null"}
-          - {cmd: "pycowsay molecule", stdout_contains: "< molecule >"}
+          - cmd: "! /opt/molecule-venv/bin/python -c 'import idna' 2>/dev/null"
+          - cmd: "pycowsay molecule"
+            stdout_contains: "< molecule >"
       redhat:
         molecule_prepare_packages: [pipx]
       debian:

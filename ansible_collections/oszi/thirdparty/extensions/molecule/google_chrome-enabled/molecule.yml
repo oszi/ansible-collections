@@ -20,7 +20,8 @@ provisioner:
         molecule_verify_commands: "{{ molecule_verify_commands_common + molecule_verify_commands_distro }}"
         molecule_verify_commands_common:
           # Prints the version without starting the browser.
-          - {cmd: "google-chrome-stable --version", stdout_contains: "Google Chrome"}
+          - cmd: "google-chrome-stable --version"
+            stdout_contains: "Google Chrome"
         molecule_verify_packages:
           present: [google-chrome-stable]
           absent: [google-chrome-beta, google-chrome-unstable]
@@ -42,9 +43,11 @@ provisioner:
             owner: root
             group: root
             checksum: "{{ molecule_role_defaults.google_chrome_rpm_gpgkey_checksum }}"
-          - {path: /etc/yum.repos.d/google-chrome.repo, state: absent}
+          - path: /etc/yum.repos.d/google-chrome.repo
+            state: absent
         molecule_verify_commands_distro:
-          - {cmd: "dnf repoquery --installed --qf '%{from_repo}\\n' google-chrome-stable", stdout: google-chrome}
+          - cmd: "dnf repoquery --installed --qf '%{from_repo}\\n' google-chrome-stable"
+            stdout: google-chrome
       debian:
         molecule_verify_paths_distro:
           - path: /etc/apt/sources.list.d/google-chrome-ansible-managed.sources
@@ -62,9 +65,13 @@ provisioner:
             owner: root
             group: root
             checksum: "{{ molecule_role_defaults.google_chrome_deb_gpgkey_checksum }}"
-          - {path: /etc/apt/keyrings/google-chrome.gpg, state: absent}
-          - {path: /etc/apt/sources.list.d/google-chrome.sources, state: absent}
-          - {path: /etc/apt/sources.list.d/google-chrome.list, state: absent}
-          - {path: /etc/apt/trusted.gpg.d/google-chrome.gpg, state: absent}
+          - path: /etc/apt/keyrings/google-chrome.gpg
+            state: absent
+          - path: /etc/apt/sources.list.d/google-chrome.sources
+            state: absent
+          - path: /etc/apt/sources.list.d/google-chrome.list
+            state: absent
+          - path: /etc/apt/trusted.gpg.d/google-chrome.gpg
+            state: absent
         molecule_verify_commands_distro:
-          - {cmd: "apt-cache policy google-chrome-stable | grep -A1 -F '***' | grep -F dl-ssl.google.com"}
+          - cmd: "apt-cache policy google-chrome-stable | grep -A1 -F '***' | grep -F dl-ssl.google.com"

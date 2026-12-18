@@ -11,12 +11,18 @@ provisioner:
         locale_conf: "LANG=C.UTF-8 LC_COLLATE=C"
         molecule_verify_paths: "{{ molecule_verify_paths_common + molecule_verify_paths_distro }}"
         molecule_verify_paths_common:
-          - {path: /etc/locale.conf, mode: "0644", owner: root, group: root}
+          - path: /etc/locale.conf
+            mode: "0644"
+            owner: root
+            group: root
         molecule_verify_paths_distro: []
         molecule_verify_commands:
-          - {cmd: "cat /etc/locale.conf", stdout: "LANG=C.UTF-8\nLC_COLLATE=C"}
-          - {cmd: "[ \"$$(tail -c1 /etc/locale.conf | od -An -c | tr -d ' ')\" = '\\n' ]"}
+          - cmd: "cat /etc/locale.conf"
+            stdout: "LANG=C.UTF-8\nLC_COLLATE=C"
+          - cmd: "[ \"$$(tail -c1 /etc/locale.conf | od -An -c | tr -d ' ')\" = '\\n' ]"
       debian:
         # The role writes through the /etc/default/locale symlink.
         molecule_verify_paths_distro:
-          - {path: /etc/default/locale, state: link, src: ../locale.conf}
+          - path: /etc/default/locale
+            state: link
+            src: ../locale.conf

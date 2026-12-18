@@ -19,8 +19,10 @@
         group: "root"
         mode: "{{ item.mode }}"
       loop:
-        - {path: /etc/containers/kube, mode: "0700"}
-        - {path: /srv/kubeold, mode: "0755"}
+        - path: /etc/containers/kube
+          mode: "0700"
+        - path: /srv/kubeold
+          mode: "0755"
 
     - name: Seed the static file and the uninstall script marker
       ansible.builtin.copy:

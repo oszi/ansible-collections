@@ -23,8 +23,10 @@ provisioner:
               gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-hashicorp
           - path: /etc/pki/rpm-gpg/RPM-GPG-KEY-hashicorp
         molecule_verify_paths:
-          - {path: /etc/yum.repos.d/hashicorp.repo, state: absent}
-          - {path: /etc/pki/rpm-gpg/RPM-GPG-KEY-hashicorp, state: absent}
+          - path: /etc/yum.repos.d/hashicorp.repo
+            state: absent
+          - path: /etc/pki/rpm-gpg/RPM-GPG-KEY-hashicorp
+            state: absent
       debian:
         # The legacy list uses another suite: apt rejects conflicting Signed-By values for one source,
         # which would fail every apt call before the role runs.
@@ -42,7 +44,11 @@ provisioner:
           - path: /etc/apt/keyrings/hashicorp.asc
           - path: /etc/apt/keyrings/hashicorp.gpg
         molecule_verify_paths:
-          - {path: /etc/apt/sources.list.d/hashicorp.sources, state: absent}
-          - {path: /etc/apt/sources.list.d/hashicorp.list, state: absent}
-          - {path: /etc/apt/keyrings/hashicorp.asc, state: absent}
-          - {path: /etc/apt/keyrings/hashicorp.gpg, state: absent}
+          - path: /etc/apt/sources.list.d/hashicorp.sources
+            state: absent
+          - path: /etc/apt/sources.list.d/hashicorp.list
+            state: absent
+          - path: /etc/apt/keyrings/hashicorp.asc
+            state: absent
+          - path: /etc/apt/keyrings/hashicorp.gpg
+            state: absent

@@ -15,11 +15,14 @@ provisioner:
         molecule_verify_role_defaults_file: "${MOLECULE_PROJECT_DIRECTORY}/roles/gcloud_sdk/defaults/main.yml"
         molecule_verify_paths: "{{ molecule_verify_paths_common + molecule_verify_paths_distro }}"
         molecule_verify_paths_common:
-          - {path: /usr/local/bin/gcloud-entrypoint.sh, mode: "0755", owner: root}
+          - path: /usr/local/bin/gcloud-entrypoint.sh
+            mode: "0755"
+            owner: root
         molecule_verify_commands: "{{ molecule_verify_commands_common + molecule_verify_commands_distro }}"
         molecule_verify_commands_common:
-          - {cmd: "gcloud --version", stdout_contains: "Google Cloud SDK"}
-          - {cmd: "bash -n /usr/local/bin/gcloud-entrypoint.sh"}
+          - cmd: "gcloud --version"
+            stdout_contains: "Google Cloud SDK"
+          - cmd: "bash -n /usr/local/bin/gcloud-entrypoint.sh"
         molecule_verify_packages:
           present: [google-cloud-cli, google-cloud-cli-gke-gcloud-auth-plugin]
           absent:
@@ -63,8 +66,9 @@ provisioner:
             group: root
             checksum: "{{ molecule_role_defaults.gcloud_sdk_rpm_gpgkey_checksum }}"
         molecule_verify_commands_distro:
-          - {cmd: "! grep -F '[google-cloud-sdk-unstable]' /etc/yum.repos.d/google-cloud-sdk.repo"}
-          - {cmd: "dnf repoquery --installed --qf '%{from_repo}\\n' google-cloud-cli", stdout: google-cloud-sdk}
+          - cmd: "! grep -F '[google-cloud-sdk-unstable]' /etc/yum.repos.d/google-cloud-sdk.repo"
+          - cmd: "dnf repoquery --installed --qf '%{from_repo}\\n' google-cloud-cli"
+            stdout: google-cloud-sdk
       debian:
         molecule_verify_paths_distro:
           - path: /etc/apt/sources.list.d/google-cloud-sdk.sources
@@ -81,8 +85,11 @@ provisioner:
             owner: root
             group: root
             checksum: "{{ molecule_role_defaults.gcloud_sdk_deb_gpgkey_checksum }}"
-          - {path: /etc/apt/keyrings/google-cloud-sdk.gpg, state: absent}
-          - {path: /etc/apt/sources.list.d/google-cloud-sdk.list, state: absent}
-          - {path: /etc/apt/sources.list.d/gce_sdk.list, state: absent}
+          - path: /etc/apt/keyrings/google-cloud-sdk.gpg
+            state: absent
+          - path: /etc/apt/sources.list.d/google-cloud-sdk.list
+            state: absent
+          - path: /etc/apt/sources.list.d/gce_sdk.list
+            state: absent
         molecule_verify_commands_distro:
-          - {cmd: "apt-cache policy google-cloud-cli | grep -A1 -F '***' | grep -F packages.cloud.google.com"}
+          - cmd: "apt-cache policy google-cloud-cli | grep -A1 -F '***' | grep -F packages.cloud.google.com"

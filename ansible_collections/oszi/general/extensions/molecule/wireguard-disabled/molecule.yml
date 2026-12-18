@@ -9,19 +9,24 @@ provisioner:
       all:
         wireguard_disabled: true
         molecule_prepare_seed_files:
-          - {path: /etc/wireguard/wg0.conf, content: "[Interface]\nPrivateKey = placeholder\n", mode: "0600"}
+          - path: /etc/wireguard/wg0.conf
+            content: "[Interface]\nPrivateKey = placeholder\n"
+            mode: "0600"
         molecule_verify_paths:
-          - {path: /etc/wireguard/wg0.conf, mode: "0600", owner: root, group: root}
+          - path: /etc/wireguard/wg0.conf
+            mode: "0600"
+            owner: root
+            group: root
       redhat:
         molecule_prepare_packages: [wireguard-tools]
         molecule_verify_packages:
           absent: [wireguard-tools]
         molecule_verify_commands:
-          - {cmd: "! command -v wg"}
+          - cmd: "! command -v wg"
       debian:
         molecule_prepare_packages: [wireguard]
         molecule_verify_packages:
           present: [wireguard-tools]
           absent: [wireguard]
         molecule_verify_commands:
-          - {cmd: "command -v wg"}
+          - cmd: "command -v wg"

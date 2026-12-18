@@ -57,29 +57,45 @@ provisioner:
             replace: '#baseurl=https://source.example/'
         package_manager_dnf_repo_overrides:
           - repo: "fedora*"
-            options: {countme: 0, name: "Fedora override"}
+            options:
+              countme: 0
+              name: "Fedora override"
         molecule_verify_paths:
-          - {path: /etc/dnf/dnf.conf, mode: "0644", owner: root, group: root}
-          - {path: /etc/dnf/repos.override.d/90-ansible-managed.repo, mode: "0644", owner: root, group: root}
-          - {path: /etc/apt/apt.conf.d/99-ansible-managed.conf, state: absent}
+          - path: /etc/dnf/dnf.conf
+            mode: "0644"
+            owner: root
+            group: root
+          - path: /etc/dnf/repos.override.d/90-ansible-managed.repo
+            mode: "0644"
+            owner: root
+            group: root
+          - path: /etc/apt/apt.conf.d/99-ansible-managed.conf
+            state: absent
         molecule_verify_commands:
-          - {cmd: "command -v file less"}
-          - {cmd: "! command -v tree"}
+          - cmd: "command -v file less"
+          - cmd: "! command -v tree"
           # Options land in [main] next to the shipped tsflags and are parsed by dnf itself.
-          - {cmd: "grep -Fx max_parallel_downloads=10 /etc/dnf/dnf.conf && grep -Fx tsflags=nodocs /etc/dnf/dnf.conf"}
-          - {cmd: "dnf --dump-main-config | grep -E '^(max_parallel_downloads|defaultyes) '", stdout_contains: "max_parallel_downloads = 10"}
-          - {cmd: "dnf --dump-main-config | grep -E '^defaultyes '", stdout: "defaultyes = 1"}
-          - {cmd: "! grep -q '^#baseurl=http://download\\.example/' /etc/yum.repos.d/fedora-molecule.repo"}
+          - cmd: "grep -Fx max_parallel_downloads=10 /etc/dnf/dnf.conf && grep -Fx tsflags=nodocs /etc/dnf/dnf.conf"
+          - cmd: "dnf --dump-main-config | grep -E '^(max_parallel_downloads|defaultyes) '"
+            stdout_contains: "max_parallel_downloads = 10"
+          - cmd: "dnf --dump-main-config | grep -E '^defaultyes '"
+            stdout: "defaultyes = 1"
+          - cmd: "! grep -q '^#baseurl=http://download\\.example/' /etc/yum.repos.d/fedora-molecule.repo"
           # The after-scoped replacement rewrites the source section only; the other two keep download.example.
-          - {cmd: "grep -c '^#baseurl=https://download\\.example/' /etc/yum.repos.d/fedora-molecule.repo", stdout: "2"}
-          - {cmd: "grep -c 'source\\.example' /etc/yum.repos.d/fedora-molecule.repo", stdout: "1"}
-          - {cmd: "grep -A2 '^\\[fedora-molecule-source\\]' /etc/yum.repos.d/fedora-molecule.repo | grep -c '^#baseurl=https://source\\.example/'", stdout: "1"}
-          - {cmd: "grep -q '^metalink=https://mirrors.fedoraproject.org/' /etc/yum.repos.d/fedora-molecule.repo"}
+          - cmd: "grep -c '^#baseurl=https://download\\.example/' /etc/yum.repos.d/fedora-molecule.repo"
+            stdout: "2"
+          - cmd: "grep -c 'source\\.example' /etc/yum.repos.d/fedora-molecule.repo"
+            stdout: "1"
+          - cmd: "grep -A2 '^\\[fedora-molecule-source\\]' /etc/yum.repos.d/fedora-molecule.repo | grep -c '^#baseurl=https://source\\.example/'"
+            stdout: "1"
+          - cmd: "grep -q '^metalink=https://mirrors.fedoraproject.org/' /etc/yum.repos.d/fedora-molecule.repo"
           # The shipped files stay intact; the override applies to every repository matching the glob.
-          - {cmd: "rpm -V fedora-repos"}
-          - {cmd: "cat /etc/dnf/repos.override.d/90-ansible-managed.repo", stdout: "[fedora*]\ncountme=0\nname=Fedora override"}
-          - {cmd: "dnf --dump-repo-config=fedora | grep -Fx 'countme = 0'"}
-          - {cmd: "dnf --dump-repo-config=fedora,fedora-debuginfo,fedora-source | grep -cFx 'name = Fedora override'", stdout: "3"}
+          - cmd: "rpm -V fedora-repos"
+          - cmd: "cat /etc/dnf/repos.override.d/90-ansible-managed.repo"
+            stdout: "[fedora*]\ncountme=0\nname=Fedora override"
+          - cmd: "dnf --dump-repo-config=fedora | grep -Fx 'countme = 0'"
+          - cmd: "dnf --dump-repo-config=fedora,fedora-debuginfo,fedora-source | grep -cFx 'name = Fedora override'"
+            stdout: "3"
       debian:
         # Default-disabled backports must remove only their owned files.
         molecule_prepare_seed_files:
@@ -102,19 +118,28 @@ provisioner:
             - regexp: '^(URIs: \S+)/$$'
               replace: '\1'
         molecule_verify_paths:
-          - {path: /etc/apt/apt.conf.d, state: directory, mode: "0755", owner: root, group: root}
-          - {path: /etc/apt/apt.conf.d/99-ansible-managed.conf, mode: "0644", owner: root, group: root}
-          - {path: /etc/apt/sources.list.d/ansible-managed-backports.sources, state: absent}
-          - {path: /etc/apt/preferences.d/ansible-managed-backports, state: absent}
+          - path: /etc/apt/apt.conf.d
+            state: directory
+            mode: "0755"
+            owner: root
+            group: root
+          - path: /etc/apt/apt.conf.d/99-ansible-managed.conf
+            mode: "0644"
+            owner: root
+            group: root
+          - path: /etc/apt/sources.list.d/ansible-managed-backports.sources
+            state: absent
+          - path: /etc/apt/preferences.d/ansible-managed-backports
+            state: absent
         molecule_verify_commands: "{{ molecule_verify_commands_common + molecule_verify_commands_distro[molecule_distro] }}"
         molecule_verify_commands_common:
-          - {cmd: "command -v file less"}
-          - {cmd: "! command -v tree"}
+          - cmd: "command -v file less"
+          - cmd: "! command -v tree"
           - cmd: "cat /etc/apt/apt.conf.d/99-ansible-managed.conf"
             stdout: "Acquire::Retries \"3\";\nAPT::Get::Show-Versions \"true\";"
           - cmd: "apt-config shell RETRIES Acquire::Retries SHOWV APT::Get::Show-Versions"
             stdout: "RETRIES='3'\nSHOWV='true'"
-          - {cmd: "apt-get update -qq"}
+          - cmd: "apt-get update -qq"
         molecule_verify_commands_distro:
           debian:
             - cmd: "grep '^URIs:' /etc/apt/sources.list.d/debian.sources"

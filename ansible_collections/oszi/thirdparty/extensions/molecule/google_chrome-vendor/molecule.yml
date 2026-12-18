@@ -28,7 +28,8 @@ provisioner:
             content: "{{ molecule_chrome_defaults_content }}"
         molecule_verify_commands: "{{ molecule_verify_commands_common + molecule_verify_commands_distro }}"
         molecule_verify_commands_common:
-          - {cmd: "google-chrome-stable --version", stdout_contains: "Google Chrome"}
+          - cmd: "google-chrome-stable --version"
+            stdout_contains: "Google Chrome"
         molecule_verify_packages:
           present: [google-chrome-stable]
       redhat:
@@ -54,15 +55,20 @@ provisioner:
               gpgcheck=1
               gpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-google-chrome
         molecule_verify_paths_distro:
-          - {path: /etc/yum.repos.d/google-chrome.repo, mode: "0644", owner: root, group: root}
+          - path: /etc/yum.repos.d/google-chrome.repo
+            mode: "0644"
+            owner: root
+            group: root
           - path: /etc/pki/rpm-gpg/RPM-GPG-KEY-google-chrome
             mode: "0644"
             owner: root
             group: root
             checksum: "{{ molecule_chrome_gpgkey_checksum }}"
-          - {path: /etc/yum.repos.d/google-chrome-ansible-managed.repo, state: absent}
+          - path: /etc/yum.repos.d/google-chrome-ansible-managed.repo
+            state: absent
         molecule_verify_commands_distro:
-          - {cmd: "dnf repoquery --installed --qf '%{from_repo}\\n' google-chrome-stable", stdout: google-chrome}
+          - cmd: "dnf repoquery --installed --qf '%{from_repo}\\n' google-chrome-stable"
+            stdout: google-chrome
       debian:
         molecule_chrome_gpgkey_path: /etc/apt/keyrings/google-chrome.asc
         molecule_chrome_gpgkey_checksum: "{{ molecule_role_defaults.google_chrome_deb_gpgkey_checksum }}"
@@ -98,8 +104,9 @@ provisioner:
             owner: root
             group: root
             checksum: "{{ molecule_chrome_gpgkey_checksum }}"
-          - {path: /etc/apt/sources.list.d/google-chrome-ansible-managed.sources, state: absent}
+          - path: /etc/apt/sources.list.d/google-chrome-ansible-managed.sources
+            state: absent
         # The lists stay stale until the next update, which must succeed from the rewritten source alone.
         molecule_verify_commands_distro:
-          - cmd: "out=\"$$(apt-get update -o Dir::Etc::SourceList=/etc/apt/sources.list.d/google-chrome.sources
-              -o Dir::Etc::SourceParts=- 2>&1)\" && ! grep -E '^(W|E):' <<<\"$$out\""
+          - cmd: "out=\"$$(apt-get update -o Dir::Etc::SourceList=/etc/apt/sources.list.d/google-chrome.sources -o Dir::Etc::SourceParts=-
+              2>&1)\" && ! grep -E '^(W|E):' <<<\"$$out\""

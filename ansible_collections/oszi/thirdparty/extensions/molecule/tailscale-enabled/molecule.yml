@@ -22,30 +22,45 @@ provisioner:
         molecule_prepare_seed_verify_absent: true
         molecule_verify_role_defaults_file: "${MOLECULE_PROJECT_DIRECTORY}/roles/tailscale/defaults/main.yml"
         molecule_verify_paths_common:
-          - {path: /etc/systemd/system/tailscaled.service.d/override.conf, mode: "0644", owner: root, group: root}
-          - {path: /etc/bash_completion.d/tailscale, mode: "0644", owner: root, group: root}
-          - {path: /usr/local/share/zsh/site-functions/_tailscale, mode: "0644", owner: root, group: root}
+          - path: /etc/systemd/system/tailscaled.service.d/override.conf
+            mode: "0644"
+            owner: root
+            group: root
+          - path: /etc/bash_completion.d/tailscale
+            mode: "0644"
+            owner: root
+            group: root
+          - path: /usr/local/share/zsh/site-functions/_tailscale
+            mode: "0644"
+            owner: root
+            group: root
         molecule_verify_commands_common:
           # The first line of the output is the bare version.
-          - {cmd: "[[ $$(tailscale version) =~ ^[0-9]+[.][0-9]+[.][0-9]+ ]]"}
+          - cmd: "[[ $$(tailscale version) =~ ^[0-9]+[.][0-9]+[.][0-9]+ ]]"
           - cmd: "tailscale status --json | python3 -c 'import json, sys; print(json.load(sys.stdin)[\"BackendState\"])'"
-            stdout: "NeedsLogin"
+            stdout: NeedsLogin
           # The override is live: the running daemon uses userspace networking and the configured port.
           - cmd: "tr '\\0' ' ' < /proc/$$(systemctl show --property=MainPID --value tailscaled.service)/cmdline"
             stdout_contains: "--port=41641 --tun=userspace-networking"
-          - {cmd: "bash -n /etc/bash_completion.d/tailscale && grep -q tailscale /etc/bash_completion.d/tailscale"}
-          - {cmd: "head -n 1 /usr/local/share/zsh/site-functions/_tailscale", stdout: "#compdef tailscale"}
+          - cmd: "bash -n /etc/bash_completion.d/tailscale && grep -q tailscale /etc/bash_completion.d/tailscale"
+          - cmd: "head -n 1 /usr/local/share/zsh/site-functions/_tailscale"
+            stdout: "#compdef tailscale"
         molecule_verify_units:
-          - {name: tailscaled.service, active: active, enabled: enabled}
+          - name: tailscaled.service
+            active: active
+            enabled: enabled
       redhat:
         # tailscale_upstream_enabled defaults to false on Fedora: the upstream files must be removed.
         molecule_verify_paths: "{{ molecule_verify_paths_common + molecule_verify_paths_rpm }}"
         molecule_verify_paths_rpm:
-          - {path: /etc/pki/rpm-gpg/RPM-GPG-KEY-tailscale, state: absent}
-          - {path: /etc/yum.repos.d/tailscale.repo, state: absent}
+          - path: /etc/pki/rpm-gpg/RPM-GPG-KEY-tailscale
+            state: absent
+          - path: /etc/yum.repos.d/tailscale.repo
+            state: absent
         molecule_verify_commands: "{{ molecule_verify_commands_common + molecule_verify_commands_rpm }}"
         molecule_verify_commands_rpm:
-          - {cmd: "rpm -q --qf '%{VENDOR}' tailscale", stdout: "Fedora Project"}
+          - cmd: "rpm -q --qf '%{VENDOR}' tailscale"
+            stdout: "Fedora Project"
         molecule_verify_packages:
           present: [tailscale]
       debian:
@@ -66,11 +81,13 @@ provisioner:
               - "Types: deb"
               - "Components: main"
               - "Signed-By: /etc/apt/keyrings/tailscale-archive-keyring.gpg"
-          - {path: /etc/apt/keyrings/tailscale-archive-keyring.asc, state: absent}
-          - {path: /etc/apt/sources.list.d/tailscale.list, state: absent}
+          - path: /etc/apt/keyrings/tailscale-archive-keyring.asc
+            state: absent
+          - path: /etc/apt/sources.list.d/tailscale.list
+            state: absent
         molecule_verify_commands: "{{ molecule_verify_commands_common + molecule_verify_commands_deb }}"
         molecule_verify_commands_deb:
-          - {cmd: "[ \"$$(head -c 5 /etc/apt/keyrings/tailscale-archive-keyring.gpg)\" != \"-----\" ]"}
+          - cmd: "[ \"$$(head -c 5 /etc/apt/keyrings/tailscale-archive-keyring.gpg)\" != \"-----\" ]"
           # The role derives the URI and suite from the distribution facts, which verify does not gather;
           # os-release carries the same values.
           - cmd: ". /etc/os-release && grep -Fx \"URIs: https://pkgs.tailscale.com/stable/$$ID\" /etc/apt/sources.list.d/tailscale.sources"
@@ -78,6 +95,6 @@ provisioner:
           - cmd: ". /etc/os-release && grep -Fx \"Suites: $$VERSION_CODENAME\" /etc/apt/sources.list.d/tailscale.sources"
             stdout_contains: "Suites: "
           # apt accepts the keyring and the source without warnings.
-          - {cmd: "out=$$(apt-get update 2>&1); ! grep -E '^(W|E):' <<<\"$$out\""}
+          - cmd: "out=$$(apt-get update 2>&1); ! grep -E '^(W|E):' <<<\"$$out\""
         molecule_verify_packages:
           present: [tailscale]

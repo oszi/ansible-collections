@@ -10,4 +10,4 @@ provisioner:
         molecule_verify_packages:
           present: [firewalld]
         molecule_verify_commands:
-          - {cmd: "command -v firewall-cmd"}
+          - cmd: "command -v firewall-cmd"

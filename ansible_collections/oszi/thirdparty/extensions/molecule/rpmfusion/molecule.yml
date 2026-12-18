@@ -9,11 +9,13 @@ provisioner:
         molecule_prepare_seed_verify_absent: true
       redhat:
         molecule_verify_commands:
-          - cmd: "! compgen -G '/etc/yum.repos.d/*rpmfusion*' && ! compgen -G '/etc/pki/rpm-gpg/*rpmfusion*'
-              && ! compgen -G '/usr/share/dnf5/repos.d/*rpmfusion*' && ! compgen -G '/usr/share/pki/rpm-gpg/*rpmfusion*'"
+          - cmd: "! compgen -G '/etc/yum.repos.d/*rpmfusion*' && ! compgen -G '/etc/pki/rpm-gpg/*rpmfusion*' && ! compgen
+              -G '/usr/share/dnf5/repos.d/*rpmfusion*' && ! compgen -G '/usr/share/pki/rpm-gpg/*rpmfusion*'"
         molecule_verify_paths:
-          - {path: /etc/yum.repos.d/rpmfusion-nonfree-steam.repo, state: absent}
-          - {path: /etc/pki/rpm-gpg/RPM-GPG-KEY-rpmfusion-nonfree-fedora-steam, state: absent}
+          - path: /etc/yum.repos.d/rpmfusion-nonfree-steam.repo
+            state: absent
+          - path: /etc/pki/rpm-gpg/RPM-GPG-KEY-rpmfusion-nonfree-fedora-steam
+            state: absent
         molecule_verify_packages:
           absent:
             - rpmfusion-free-release
@@ -24,4 +26,4 @@ provisioner:
             - rpmfusion-nonfree-appstream-data
       debian:
         molecule_verify_commands:
-          - {cmd: "! grep -rqi rpmfusion /etc/apt"}
+          - cmd: "! grep -rqi rpmfusion /etc/apt"

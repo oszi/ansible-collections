@@ -13,7 +13,7 @@ provisioner:
         bootstrap_package_cache_valid_time: 3600
       fedora:
         molecule_verify_commands:
-          - {cmd: "compgen -G '/var/cache/libdnf5/*/repodata/*primary*'"}
+          - cmd: "compgen -G '/var/cache/libdnf5/*/repodata/*primary*'"
       debian:
         molecule_verify_commands:
-          - {cmd: "compgen -G '/var/lib/apt/lists/*_Packages*'"}
+          - cmd: "compgen -G '/var/lib/apt/lists/*_Packages*'"

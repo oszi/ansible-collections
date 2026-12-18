@@ -21,31 +21,91 @@ provisioner:
           MOLECULE_SHELL: molecule
         molecule_prepare_packages: [shellcheck]
         molecule_verify_paths:
-          - {path: /etc/shrc, mode: "0644", owner: root, group: root}
-          - {path: /etc/shrc.d, state: directory, mode: "0755", owner: root, group: root}
-          - {path: /etc/shrc.d/shrc-aliases.sh, mode: "0644", owner: root, group: root}
-          - {path: /etc/shrc.d/01-prompt.bash, mode: "0644", owner: root, group: root}
-          - {path: /etc/shrc.d/01-prompt.zsh, mode: "0644", owner: root, group: root}
-          - {path: /etc/skel, state: directory, mode: "0755", owner: root, group: root}
-          - {path: /etc/skel/.bashrc, mode: "0644", owner: root, group: root}
-          - {path: /etc/skel/.zshrc, mode: "0644", owner: root, group: root}
-          - {path: /etc/skel/.profile, mode: "0644", owner: root, group: root}
-          - {path: /etc/skel/.tmux.conf, mode: "0644", owner: root, group: root}
-          - {path: /root/.bashrc, mode: "0644", owner: root, group: root}
-          - {path: /root/.zshrc, mode: "0644", owner: root, group: root}
-          - {path: /root/.profile, mode: "0644", owner: root, group: root}
-          - {path: /home/tester/.bashrc, mode: "0644", owner: tester, group: tester}
-          - {path: /home/tester/.bash_profile, mode: "0644", owner: tester, group: tester}
-          - {path: /home/tester/.zshrc, mode: "0644", owner: tester, group: tester}
-          - {path: /home/tester/.zprofile, mode: "0644", owner: tester, group: tester}
-          - {path: /home/tester/.profile, mode: "0644", owner: tester, group: tester}
-          - {path: /home/tester/.tmux.conf, mode: "0644", owner: tester, group: tester}
-          - {path: /home/service/.zshrc, state: absent}
+          - path: /etc/shrc
+            mode: "0644"
+            owner: root
+            group: root
+          - path: /etc/shrc.d
+            state: directory
+            mode: "0755"
+            owner: root
+            group: root
+          - path: /etc/shrc.d/shrc-aliases.sh
+            mode: "0644"
+            owner: root
+            group: root
+          - path: /etc/shrc.d/01-prompt.bash
+            mode: "0644"
+            owner: root
+            group: root
+          - path: /etc/shrc.d/01-prompt.zsh
+            mode: "0644"
+            owner: root
+            group: root
+          - path: /etc/skel
+            state: directory
+            mode: "0755"
+            owner: root
+            group: root
+          - path: /etc/skel/.bashrc
+            mode: "0644"
+            owner: root
+            group: root
+          - path: /etc/skel/.zshrc
+            mode: "0644"
+            owner: root
+            group: root
+          - path: /etc/skel/.profile
+            mode: "0644"
+            owner: root
+            group: root
+          - path: /etc/skel/.tmux.conf
+            mode: "0644"
+            owner: root
+            group: root
+          - path: /root/.bashrc
+            mode: "0644"
+            owner: root
+            group: root
+          - path: /root/.zshrc
+            mode: "0644"
+            owner: root
+            group: root
+          - path: /root/.profile
+            mode: "0644"
+            owner: root
+            group: root
+          - path: /home/tester/.bashrc
+            mode: "0644"
+            owner: tester
+            group: tester
+          - path: /home/tester/.bash_profile
+            mode: "0644"
+            owner: tester
+            group: tester
+          - path: /home/tester/.zshrc
+            mode: "0644"
+            owner: tester
+            group: tester
+          - path: /home/tester/.zprofile
+            mode: "0644"
+            owner: tester
+            group: tester
+          - path: /home/tester/.profile
+            mode: "0644"
+            owner: tester
+            group: tester
+          - path: /home/tester/.tmux.conf
+            mode: "0644"
+            owner: tester
+            group: tester
+          - path: /home/service/.zshrc
+            state: absent
         molecule_verify_commands:
-          - {cmd: "command -v zsh tmux fzf rg jq delta setfacl"}
-          - {cmd: "grep -F 'for i in ~/.local/bin ~/bin; do' /root/.profile"}
-          - {cmd: "grep -F /var/lib/flatpak/exports/bin /etc/skel/.profile"}
-          - {cmd: "grep -F /var/lib/flatpak/exports/bin /home/tester/.profile"}
+          - cmd: "command -v zsh tmux fzf rg jq delta setfacl"
+          - cmd: "grep -F 'for i in ~/.local/bin ~/bin; do' /root/.profile"
+          - cmd: "grep -F /var/lib/flatpak/exports/bin /etc/skel/.profile"
+          - cmd: "grep -F /var/lib/flatpak/exports/bin /home/tester/.profile"
           # $$ escapes molecule's own $VAR interpolation.
           - cmd: "TERM=dumb bash -lic 'echo \"$$ENV|$$EDITOR|$$HISTSIZE|$$MOLECULE_SHELL\"'"
             user: tester

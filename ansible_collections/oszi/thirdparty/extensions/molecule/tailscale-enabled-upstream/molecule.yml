@@ -29,12 +29,21 @@ provisioner:
           ExecStart=
           ExecStart=tailscaled --state=/var/lib/tailscale/tailscaled.state --socket=/run/tailscale/tailscaled.sock --port=$${PORT} --tun=userspace-networking
         molecule_prepare_seed_files:
-          - {path: /etc/pki/rpm-gpg/RPM-GPG-KEY-tailscale}
+          - path: /etc/pki/rpm-gpg/RPM-GPG-KEY-tailscale
         molecule_verify_role_defaults_file: "${MOLECULE_PROJECT_DIRECTORY}/roles/tailscale/defaults/main.yml"
         molecule_verify_paths:
-          - {path: /etc/systemd/system/tailscaled.service.d/override.conf, mode: "0644", owner: root, group: root}
-          - {path: /etc/bash_completion.d/tailscale, mode: "0644", owner: root, group: root}
-          - {path: /usr/local/share/zsh/site-functions/_tailscale, mode: "0644", owner: root, group: root}
+          - path: /etc/systemd/system/tailscaled.service.d/override.conf
+            mode: "0644"
+            owner: root
+            group: root
+          - path: /etc/bash_completion.d/tailscale
+            mode: "0644"
+            owner: root
+            group: root
+          - path: /usr/local/share/zsh/site-functions/_tailscale
+            mode: "0644"
+            owner: root
+            group: root
           # The role derives the baseurl from the distribution facts, which verify does not gather.
           - path: /etc/yum.repos.d/tailscale.repo
             mode: "0644"
@@ -55,18 +64,23 @@ provisioner:
             checksum: "{{ molecule_role_defaults.tailscale_rpm_gpgkey_checksum }}"
         molecule_verify_commands:
           # The first line of the output is the bare version.
-          - {cmd: "[[ $$(tailscale version) =~ ^[0-9]+[.][0-9]+[.][0-9]+ ]]"}
+          - cmd: "[[ $$(tailscale version) =~ ^[0-9]+[.][0-9]+[.][0-9]+ ]]"
           - cmd: "tailscale status --json | python3 -c 'import json, sys; print(json.load(sys.stdin)[\"BackendState\"])'"
-            stdout: "NeedsLogin"
+            stdout: NeedsLogin
           # The override is live: the running daemon uses userspace networking and the configured port.
           - cmd: "tr '\\0' ' ' < /proc/$$(systemctl show --property=MainPID --value tailscaled.service)/cmdline"
             stdout_contains: "--port=41641 --tun=userspace-networking"
-          - {cmd: "bash -n /etc/bash_completion.d/tailscale && grep -q tailscale /etc/bash_completion.d/tailscale"}
-          - {cmd: "head -n 1 /usr/local/share/zsh/site-functions/_tailscale", stdout: "#compdef tailscale"}
-          - {cmd: "dnf repoquery --installed --qf '%{from_repo}\\n' tailscale", stdout: "tailscale"}
-          - {cmd: "[ \"$$(rpm -q --qf '%{VENDOR}\\n' tailscale)\" != 'Fedora Project' ]"}
-          - {cmd: "head -c 14 /etc/pki/rpm-gpg/RPM-GPG-KEY-tailscale", stdout: "-----BEGIN PGP"}
+          - cmd: "bash -n /etc/bash_completion.d/tailscale && grep -q tailscale /etc/bash_completion.d/tailscale"
+          - cmd: "head -n 1 /usr/local/share/zsh/site-functions/_tailscale"
+            stdout: "#compdef tailscale"
+          - cmd: "dnf repoquery --installed --qf '%{from_repo}\\n' tailscale"
+            stdout: tailscale
+          - cmd: "[ \"$$(rpm -q --qf '%{VENDOR}\\n' tailscale)\" != 'Fedora Project' ]"
+          - cmd: "head -c 14 /etc/pki/rpm-gpg/RPM-GPG-KEY-tailscale"
+            stdout: "-----BEGIN PGP"
         molecule_verify_units:
-          - {name: tailscaled.service, active: active, enabled: enabled}
+          - name: tailscaled.service
+            active: active
+            enabled: enabled
         molecule_verify_packages:
           present: [tailscale]

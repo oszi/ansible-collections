@@ -7,10 +7,13 @@ provisioner:
     group_vars:
       all:
         molecule_verify_paths:
-          - {path: /usr/local/bin/virsh-usb, state: absent}
-          - {path: /usr/local/bin/virt-viewer-fzf, state: absent}
-          - {path: /etc/libvirt, state: absent}
+          - path: /usr/local/bin/virsh-usb
+            state: absent
+          - path: /usr/local/bin/virt-viewer-fzf
+            state: absent
+          - path: /etc/libvirt
+            state: absent
         molecule_verify_commands:
-          - {cmd: "! command -v virsh"}
+          - cmd: "! command -v virsh"
         molecule_verify_packages:
           absent: [virt-manager]

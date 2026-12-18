@@ -8,15 +8,23 @@ provisioner:
         acme_certificates: []
         acme_revoke_paths: [/etc/letsencrypt/live/molecule]
         # Test-only passphrase for the generated account key; never a real secret.
-        acme_account_key_passphrase: "molecule-test"
+        acme_account_key_passphrase: molecule-test
         molecule_verify_paths:
-          - {path: /etc/letsencrypt, state: directory, mode: "0755", owner: root, group: root}
-          - {path: /etc/letsencrypt/account.pem, mode: "0640", owner: root, group: root}
-          - {path: /etc/letsencrypt/live/molecule, state: absent}
+          - path: /etc/letsencrypt
+            state: directory
+            mode: "0755"
+            owner: root
+            group: root
+          - path: /etc/letsencrypt/account.pem
+            mode: "0640"
+            owner: root
+            group: root
+          - path: /etc/letsencrypt/live/molecule
+            state: absent
         molecule_verify_commands:
           # community.crypto writes RSA keys in the traditional format: PKCS#1 with an encryption header.
-          - {cmd: "grep -Ex 'Proc-Type: 4,ENCRYPTED|-----BEGIN ENCRYPTED PRIVATE KEY-----' /etc/letsencrypt/account.pem"}
-          - {cmd: "python3 -c 'import cryptography'"}
+          - cmd: "grep -Ex 'Proc-Type: 4,ENCRYPTED|-----BEGIN ENCRYPTED PRIVATE KEY-----' /etc/letsencrypt/account.pem"
+          - cmd: "python3 -c 'import cryptography'"
           # The key must load with the passphrase and must not load without it.
           - cmd: |
               python3 - <<'PY'

@@ -16,7 +16,8 @@ provisioner:
           - name: tester
             shell: /bin/bash
         molecule_verify_commands_common:
-          - {cmd: "[[ $$(code --version) =~ ^[0-9]+[.][0-9]+[.][0-9]+ ]]", user: tester}
+          - cmd: "[[ $$(code --version) =~ ^[0-9]+[.][0-9]+[.][0-9]+ ]]"
+            user: tester
         molecule_verify_packages:
           present: [code]
           absent: [code-exploration, code-insiders]
@@ -41,16 +42,17 @@ provisioner:
             checksum: "{{ molecule_role_defaults.vscode_rpm_gpgkey_checksum }}"
         molecule_verify_commands: "{{ molecule_verify_commands_common + molecule_verify_commands_rpm }}"
         molecule_verify_commands_rpm:
-          - {cmd: "head -c 14 /etc/pki/rpm-gpg/RPM-GPG-KEY-microsoft", stdout: "-----BEGIN PGP"}
+          - cmd: "head -c 14 /etc/pki/rpm-gpg/RPM-GPG-KEY-microsoft"
+            stdout: "-----BEGIN PGP"
       debian:
         # The legacy one-line source and the keyrings with the other extension or at the legacy path are
         # seeded explicitly: the postinst keyring below is asserted absent but never seeded, the role does
         # not remove it, the preseed keeps the package from writing it.
         molecule_prepare_seed_verify_absent: false
         molecule_prepare_seed_files:
-          - {path: /etc/apt/sources.list.d/vscode.list}
-          - {path: /etc/apt/keyrings/packages.microsoft.gpg}
-          - {path: /etc/apt/trusted.gpg.d/microsoft.gpg}
+          - path: /etc/apt/sources.list.d/vscode.list
+          - path: /etc/apt/keyrings/packages.microsoft.gpg
+          - path: /etc/apt/trusted.gpg.d/microsoft.gpg
         molecule_verify_paths:
           - path: /etc/apt/sources.list.d/vscode.sources
             mode: "0644"
@@ -68,13 +70,19 @@ provisioner:
             owner: root
             group: root
             checksum: "{{ molecule_role_defaults.vscode_deb_gpgkey_checksum }}"
-          - {path: /etc/apt/sources.list.d/vscode.list, state: absent}
-          - {path: /etc/apt/keyrings/packages.microsoft.gpg, state: absent}
-          - {path: /etc/apt/trusted.gpg.d/microsoft.gpg, state: absent}
+          - path: /etc/apt/sources.list.d/vscode.list
+            state: absent
+          - path: /etc/apt/keyrings/packages.microsoft.gpg
+            state: absent
+          - path: /etc/apt/trusted.gpg.d/microsoft.gpg
+            state: absent
           # Written by the code postinst unless the debconf preseed is in place before the install.
-          - {path: /usr/share/keyrings/microsoft.gpg, state: absent}
+          - path: /usr/share/keyrings/microsoft.gpg
+            state: absent
         molecule_verify_commands: "{{ molecule_verify_commands_common + molecule_verify_commands_deb }}"
         molecule_verify_commands_deb:
-          - {cmd: "head -c 14 /etc/apt/keyrings/packages.microsoft.asc", stdout: "-----BEGIN PGP"}
-          - {cmd: "debconf-show code", stdout_contains: "code/add-microsoft-repo: false"}
-          - {cmd: "out=$$(apt-get update 2>&1); ! grep -E '^(W|E):' <<<\"$$out\""}
+          - cmd: "head -c 14 /etc/apt/keyrings/packages.microsoft.asc"
+            stdout: "-----BEGIN PGP"
+          - cmd: "debconf-show code"
+            stdout_contains: "code/add-microsoft-repo: false"
+          - cmd: "out=$$(apt-get update 2>&1); ! grep -E '^(W|E):' <<<\"$$out\""

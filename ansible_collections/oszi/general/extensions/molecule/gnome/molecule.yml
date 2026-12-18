@@ -15,9 +15,10 @@ provisioner:
         # Small packages from the role's default blacklist, installed by prepare so the role must remove them.
         molecule_prepare_packages: [gnome-tour]
         molecule_verify_commands:
-          - {cmd: "gnome-shell --version", stdout_contains: "GNOME Shell"}
-          - {cmd: "command -v gnome-tweaks dconf-editor getfacl"}
-          - {cmd: "grep -qa org.gnome.desktop.interface /usr/share/glib-2.0/schemas/gschemas.compiled"}
+          - cmd: "gnome-shell --version"
+            stdout_contains: "GNOME Shell"
+          - cmd: "command -v gnome-tweaks dconf-editor getfacl"
+          - cmd: "grep -qa org.gnome.desktop.interface /usr/share/glib-2.0/schemas/gschemas.compiled"
         molecule_verify_packages:
           present: "{{ molecule_verify_packages_present_common + molecule_verify_packages_present_distro }}"
           absent: "{{ molecule_verify_packages_absent_common + molecule_verify_packages_absent_distro }}"
@@ -32,8 +33,12 @@ provisioner:
         # Blacklisted replacements of default packages, and the seeded package.
         molecule_verify_packages_absent_common: [gnome-tour, eog, gedit, gnome-terminal, totem]
         molecule_verify_paths:
-          - {path: /etc/polkit-1/rules.d/50-gnome-usb-protection.rules, mode: "0644", owner: root, group: root}
-          - {path: /etc/usbguard/usbguard-daemon.conf, lines: [ImplicitPolicyTarget=allow, PresentDevicePolicy=allow]}
+          - path: /etc/polkit-1/rules.d/50-gnome-usb-protection.rules
+            mode: "0644"
+            owner: root
+            group: root
+          - path: /etc/usbguard/usbguard-daemon.conf
+            lines: [ImplicitPolicyTarget=allow, PresentDevicePolicy=allow]
       fedora:
         molecule_prepare_packages: [gnome-tour, fedora-chromium-config, gnome-shell-extension-background-logo]
         molecule_verify_packages_present_distro:

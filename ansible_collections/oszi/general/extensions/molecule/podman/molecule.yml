@@ -16,11 +16,11 @@ provisioner:
         podman_docker_enabled: true
         podman_config_policy:
           default:
-            - type: "insecureAcceptAnything"
+            - type: insecureAcceptAnything
           transports:
             docker-daemon:
               "":
-                - type: "insecureAcceptAnything"
+                - type: insecureAcceptAnything
         podman_config_containers: |
           [engine]
           events_logger = "file"
@@ -31,52 +31,86 @@ provisioner:
           /usr/share/zoneinfo:/usr/share/zoneinfo:ro
         molecule_verify_paths: "{{ molecule_verify_paths_common + molecule_verify_paths_distro }}"
         molecule_verify_paths_common:
-          - {path: /etc/containers, state: directory, owner: root, group: root}
+          - path: /etc/containers
+            state: directory
+            owner: root
+            group: root
           - path: /etc/containers/storage.conf
             mode: "0644"
             owner: root
             group: root
             lines: ['[storage]', 'graphroot = "/var/lib/containers/storage-molecule"']
-          - {path: /var/lib/containers/storage-molecule, state: directory, mode: "0711", owner: root, group: root}
+          - path: /var/lib/containers/storage-molecule
+            state: directory
+            mode: "0711"
+            owner: root
+            group: root
           - path: /etc/containers/mounts.conf
             mode: "0644"
             owner: root
             group: root
             content: "/usr/share/zoneinfo:/usr/share/zoneinfo:ro\n"
-          - {path: /etc/containers/policy.json, mode: "0644", owner: root, group: root}
-          - {path: /etc/containers/containers.conf, mode: "0644", owner: root, group: root}
-          - {path: /etc/containers/registries.conf, mode: "0644", owner: root, group: root}
-          - {path: /usr/local/bin/podman-containers, mode: "0755", owner: root, group: root}
-          - {path: /usr/local/bin/podman-images, mode: "0755", owner: root, group: root}
-          - {path: /usr/local/bin/podman-ipaddress, mode: "0755", owner: root, group: root}
-          - {path: /etc/systemd/user/sockets.target.wants/podman.socket, state: link}
+          - path: /etc/containers/policy.json
+            mode: "0644"
+            owner: root
+            group: root
+          - path: /etc/containers/containers.conf
+            mode: "0644"
+            owner: root
+            group: root
+          - path: /etc/containers/registries.conf
+            mode: "0644"
+            owner: root
+            group: root
+          - path: /usr/local/bin/podman-containers
+            mode: "0755"
+            owner: root
+            group: root
+          - path: /usr/local/bin/podman-images
+            mode: "0755"
+            owner: root
+            group: root
+          - path: /usr/local/bin/podman-ipaddress
+            mode: "0755"
+            owner: root
+            group: root
+          - path: /etc/systemd/user/sockets.target.wants/podman.socket
+            state: link
         molecule_verify_commands:
-          - {cmd: "podman --version", stdout_contains: "podman version"}
-          - {cmd: "command -v buildah skopeo podman-compose docker"}
+          - cmd: "podman --version"
+            stdout_contains: "podman version"
+          - cmd: "command -v buildah skopeo podman-compose docker"
           # podman-docker wraps the podman CLI.
-          - {cmd: "docker --version", stdout_contains: "podman version"}
+          - cmd: "docker --version"
+            stdout_contains: "podman version"
           - cmd: >-
               python3 -c 'import json, sys; p = json.load(open(sys.argv[1]));
               print(p["default"][0]["type"])' /etc/containers/policy.json
-            stdout: "insecureAcceptAnything"
-          - {cmd: "grep -Fx 'events_logger = \"file\"' /etc/containers/containers.conf"}
-          - {cmd: "grep -Fx 'unqualified-search-registries = [\"quay.io\"]' /etc/containers/registries.conf"}
-          - {cmd: "grep -Fx 'short-name-mode = \"enforcing\"' /etc/containers/registries.conf"}
-          - {cmd: "for f in /usr/local/bin/podman-{containers,images,ipaddress}; do sh -n \"$$f\"; done"}
-          - {cmd: "podman info --format '{{ '{{' }}.Store.GraphRoot{{ '}}' }}'", stdout: "/var/lib/containers/storage-molecule"}
+            stdout: insecureAcceptAnything
+          - cmd: "grep -Fx 'events_logger = \"file\"' /etc/containers/containers.conf"
+          - cmd: "grep -Fx 'unqualified-search-registries = [\"quay.io\"]' /etc/containers/registries.conf"
+          - cmd: "grep -Fx 'short-name-mode = \"enforcing\"' /etc/containers/registries.conf"
+          - cmd: "for f in /usr/local/bin/podman-{containers,images,ipaddress}; do sh -n \"$$f\"; done"
+          - cmd: "podman info --format '{{ '{{' }}.Store.GraphRoot{{ '}}' }}'"
+            stdout: "/var/lib/containers/storage-molecule"
           # The scripts run against the empty store: no images, only the table header for containers.
-          - {cmd: "podman-images", stdout: ""}
-          - {cmd: "podman-containers", stdout: "NAMES       IMAGE       PORTS       STATUS"}
-          - {cmd: "systemctl --global is-enabled podman.socket", stdout: "enabled"}
+          - cmd: podman-images
+            stdout: ""
+          - cmd: podman-containers
+            stdout: "NAMES       IMAGE       PORTS       STATUS"
+          - cmd: "systemctl --global is-enabled podman.socket"
+            stdout: enabled
         molecule_verify_units:
-          - {name: podman.socket, enabled: enabled}
+          - name: podman.socket
+            enabled: enabled
       # The toolbox package name differs between the distribution families; prepare installs it and the
       # role must remove it again. Both packages ship /etc/containers/toolbox.conf: rpm removes it with the
       # package, dpkg keeps it as a conffile of a removed package until purged.
       fedora:
         molecule_prepare_packages: [toolbox]
         molecule_verify_paths_distro:
-          - {path: /etc/containers/toolbox.conf, state: absent}
+          - path: /etc/containers/toolbox.conf
+            state: absent
         molecule_verify_packages:
           present: [podman, buildah, skopeo, podman-compose, podman-docker]
           absent: [docker-compose, toolbox]

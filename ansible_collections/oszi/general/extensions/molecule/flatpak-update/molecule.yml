@@ -17,10 +17,13 @@ provisioner:
     group_vars:
       all:
         molecule_converge_roles:
-          - {name: oszi.general.flatpak}
-          - {name: oszi.general.flatpak, tasks_from: update}
+          - name: oszi.general.flatpak
+          - name: oszi.general.flatpak
+            tasks_from: update
         molecule_verify_commands:
-          - {cmd: "flatpak --version", stdout_contains: "Flatpak "}
-          - {cmd: "flatpak list --system --columns=application", stdout: ""}
+          - cmd: "flatpak --version"
+            stdout_contains: "Flatpak "
+          - cmd: "flatpak list --system --columns=application"
+            stdout: ""
         molecule_verify_packages:
           present: [flatpak]

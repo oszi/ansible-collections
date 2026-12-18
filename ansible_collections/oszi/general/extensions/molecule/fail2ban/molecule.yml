@@ -12,23 +12,38 @@ provisioner:
         firewalld_disabled: true
         molecule_verify_paths: "{{ molecule_verify_paths_common + molecule_verify_paths_distro }}"
         molecule_verify_paths_common:
-          - {path: /etc/fail2ban/fail2ban.local, mode: "0644", owner: root, group: root}
-          - {path: /etc/fail2ban/jail.local, mode: "0644", owner: root, group: root}
+          - path: /etc/fail2ban/fail2ban.local
+            mode: "0644"
+            owner: root
+            group: root
+          - path: /etc/fail2ban/jail.local
+            mode: "0644"
+            owner: root
+            group: root
         molecule_verify_commands: "{{ molecule_verify_commands_common + molecule_verify_commands_distro }}"
         molecule_verify_commands_common:
-          - {cmd: "fail2ban-client ping", stdout: "Server replied: pong"}
-          - {cmd: "fail2ban-client status sshd", stdout_contains: "Status for the jail: sshd"}
+          - cmd: "fail2ban-client ping"
+            stdout: "Server replied: pong"
+          - cmd: "fail2ban-client status sshd"
+            stdout_contains: "Status for the jail: sshd"
           # The jail.local values are live in the running server.
-          - {cmd: "fail2ban-client get sshd bantime", stdout: "86400"}
-          - {cmd: "fail2ban-client get sshd maxretry", stdout: "5"}
-          - {cmd: "fail2ban-client get sshd findtime", stdout: "3600"}
+          - cmd: "fail2ban-client get sshd bantime"
+            stdout: "86400"
+          - cmd: "fail2ban-client get sshd maxretry"
+            stdout: "5"
+          - cmd: "fail2ban-client get sshd findtime"
+            stdout: "3600"
           # The port is derived from bootstrap_ssh_port and ansible_port, both undefined here.
-          - {cmd: "grep -Fx 'port = 22' /etc/fail2ban/jail.local"}
-          - {cmd: "fail2ban-client get logtarget", stdout_contains: "STDERR"}
+          - cmd: "grep -Fx 'port = 22' /etc/fail2ban/jail.local"
+          - cmd: "fail2ban-client get logtarget"
+            stdout_contains: STDERR
           # The systemd backend reads the journal on every platform.
-          - {cmd: "fail2ban-client get sshd journalmatch", stdout_contains: "_SYSTEMD_UNIT="}
+          - cmd: "fail2ban-client get sshd journalmatch"
+            stdout_contains: "_SYSTEMD_UNIT="
         molecule_verify_units:
-          - {name: fail2ban.service, active: active, enabled: enabled}
+          - name: fail2ban.service
+            active: active
+            enabled: enabled
       redhat:
         molecule_verify_paths_distro: []
         molecule_verify_commands_distro: []
@@ -38,9 +53,13 @@ provisioner:
           absent: [fail2ban, fail2ban-firewalld, fail2ban-selinux]
       debian:
         molecule_verify_paths_distro:
-          - {path: /etc/fail2ban/jail.d/00-systemd-firewalld.conf, mode: "0644", owner: root, group: root}
+          - path: /etc/fail2ban/jail.d/00-systemd-firewalld.conf
+            mode: "0644"
+            owner: root
+            group: root
         molecule_verify_commands_distro:
           # firewalld_disabled leaves the default banaction; the role's drop-in selects the systemd backend.
-          - {cmd: "cat /etc/fail2ban/jail.d/00-systemd-firewalld.conf", stdout: "[DEFAULT]\nbackend = systemd"}
+          - cmd: "cat /etc/fail2ban/jail.d/00-systemd-firewalld.conf"
+            stdout: "[DEFAULT]\nbackend = systemd"
         molecule_verify_packages:
           present: [fail2ban]

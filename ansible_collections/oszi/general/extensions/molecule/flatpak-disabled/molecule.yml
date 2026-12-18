@@ -8,6 +8,6 @@ provisioner:
         flatpak_disabled: true
         molecule_prepare_packages: [flatpak]
         molecule_verify_commands:
-          - {cmd: "! command -v flatpak"}
+          - cmd: "! command -v flatpak"
         molecule_verify_packages:
           absent: [flatpak]

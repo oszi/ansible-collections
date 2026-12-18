@@ -24,26 +24,49 @@ provisioner:
         # prepare.yml creates ~/Videos only, so the Screenshots symlink is skipped (no ~/Pictures).
         gnome_users_screenshots_path: ~/Captures
         molecule_verify_paths:
-          - {path: /home/tester/.themes, state: directory, owner: tester, group: tester}
+          - path: /home/tester/.themes
+            state: directory
+            owner: tester
+            group: tester
           - path: /home/tester/.themes/transparent/gnome-shell/gnome-shell.css
             mode: "0644"
             owner: tester
             group: tester
-          - {path: /home/tester/.config/dconf/user, owner: tester, group: tester}
-          - {path: /home/tester/Captures, state: directory, mode: "0750", owner: tester, group: tester}
-          - {path: /home/tester/Videos/Screencasts, state: link, src: /home/tester/Captures, owner: tester}
-          - {path: /home/tester/Pictures, state: absent}
-          - {path: /root/.config/dconf, state: absent}
-          - {path: /root/.themes, state: absent}
+          - path: /home/tester/.config/dconf/user
+            owner: tester
+            group: tester
+          - path: /home/tester/Captures
+            state: directory
+            mode: "0750"
+            owner: tester
+            group: tester
+          - path: /home/tester/Videos/Screencasts
+            state: link
+            src: /home/tester/Captures
+            owner: tester
+          - path: /home/tester/Pictures
+            state: absent
+          - path: /root/.config/dconf
+            state: absent
+          - path: /root/.themes
+            state: absent
         molecule_verify_commands:
-          - {cmd: "dconf read /org/gnome/desktop/interface/clock-format", user: tester, stdout: "'24h'"}
-          - {cmd: "dconf read /org/gnome/desktop/input-sources/sources", user: tester, stdout: "[('xkb', 'us'), ('xkb', 'hu')]"}
-          - {cmd: "dconf read /org/gnome/desktop/session/idle-delay", user: tester, stdout: "uint32 0"}
+          - cmd: "dconf read /org/gnome/desktop/interface/clock-format"
+            user: tester
+            stdout: "'24h'"
+          - cmd: "dconf read /org/gnome/desktop/input-sources/sources"
+            user: tester
+            stdout: "[('xkb', 'us'), ('xkb', 'hu')]"
+          - cmd: "dconf read /org/gnome/desktop/session/idle-delay"
+            user: tester
+            stdout: "uint32 0"
           - cmd: "dconf dump /org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0/"
             user: tester
             stdout: "[/]\nbinding='<Super>Return'\ncommand='ptyxis --new-window'\nname='Terminal'"
           # Nothing under Ptyxis without a default profile UUID.
-          - {cmd: "dconf list /org/gnome/Ptyxis/", user: tester, stdout: ""}
+          - cmd: "dconf list /org/gnome/Ptyxis/"
+            user: tester
+            stdout: ""
         # The defaults derived from the effective user, visible once the role is included as tester.
         molecule_verify_role_vars:
           role: oszi.general.gnome_users

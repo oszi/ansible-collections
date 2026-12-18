@@ -9,7 +9,7 @@ provisioner:
         package_manager_apt_backports_packages: ["openssh-*"]
       debian:
         # Exercise a mirror override on Debian; Ubuntu ignores the value without a managed source.
-        package_manager_apt_backports_baseurl: "https://ftp.debian.org/debian"
+        package_manager_apt_backports_baseurl: https://ftp.debian.org/debian
         molecule_verify_paths:
           - path: /etc/apt/preferences.d/ansible-managed-backports
             mode: "0644"
