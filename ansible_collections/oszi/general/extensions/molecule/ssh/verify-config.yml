@@ -1,0 +1,117 @@
+---
+- name: Verify effective SSH configuration
+  hosts: all
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Load role defaults for client setting expectations
+      when: molecule_verify_role_defaults_file is defined
+      ansible.builtin.include_vars:
+        file: "{{ molecule_verify_role_defaults_file }}"
+        name: molecule_role_defaults
+
+    - name: Query SSH capabilities
+      ansible.builtin.command:
+        argv: [ssh, -Q, "{{ item }}"]
+      loop: [key-plain, key-sig, sig, kex]
+      register: _ssh_verify_capabilities
+      changed_when: false
+      check_mode: false
+
+    - name: Read the effective client configuration
+      ansible.builtin.command:
+        argv: [ssh, -G, localhost]
+      register: _ssh_verify_client
+      changed_when: false
+      check_mode: false
+
+    - name: Read the built-in client defaults
+      when: ssh_client_config_enabled | default(true)
+      ansible.builtin.command:
+        argv: [ssh, -G, -F, /dev/null, localhost]
+      register: _ssh_verify_client_defaults
+      changed_when: false
+      check_mode: false
+
+    - name: Read the effective server configuration
+      when: molecule_ssh_server | default(false)
+      ansible.builtin.command:
+        argv: [sshd, -T]
+      register: _ssh_verify_server
+      changed_when: false
+      check_mode: false
+
+    - name: Record effective settings and optional host key types
+      ansible.builtin.set_fact:
+        molecule_ssh_client_config: "{{ dict(_ssh_verify_client.stdout_lines | map('lower') | map('split', ' ', 1)) }}"
+        molecule_ssh_server_config: "{{ dict(_ssh_verify_server.stdout_lines | default([]) | map('lower') | map('split', ' ', 1))
+          }}"
+        molecule_ssh_capabilities: "{{ _ssh_verify_capabilities.results | items2dict(key_name='item', value_name='stdout_lines')
+          }}"
+        molecule_ssh_mldsa_key_types: "{{ _ssh_verify_capabilities.results[0].stdout_lines | select('match', '^ssh-mldsa')
+          | map('regex_replace', '^ssh-', '') | list }}"
+
+    - name: Build checks for available ML-DSA host key files
+      vars:
+        _ssh_mldsa_host_keys: "{{ molecule_ssh_mldsa_key_types | map('replace', '-', '_') | map('regex_replace',
+          '^(.*)$', '/etc/ssh/ssh_host_\\1_key') | list }}"
+      ansible.builtin.set_fact:
+        molecule_ssh_mldsa_host_keys: "{{ _ssh_mldsa_host_keys }}"
+        molecule_ssh_mldsa_paths: >-
+          {{ (_ssh_mldsa_host_keys | map('community.general.dict_kv', 'path')
+            | map('combine', {'mode': '0600', 'owner': 'root'}) | list)
+            + (_ssh_mldsa_host_keys | map('regex_replace', '$', '.pub') | map('community.general.dict_kv', 'path')
+            | map('combine', {'mode': '0644', 'owner': 'root'}) | list) }}
+
+    - name: Assert client settings
+      vars:
+        # ssh -G prints UpdateHostKeys yes/no as true/false.
+        _ssh_expected_value: "{{ {'yes': 'true', 'no': 'false'}.get(item.value, item.value)
+          if item.key == 'updatehostkeys' else item.value }}"
+      ansible.builtin.assert:
+        that: molecule_ssh_client_config[item.key] == _ssh_expected_value
+        quiet: true
+      loop: "{{ molecule_ssh_client_settings | default({}) | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+
+    - name: Assert distribution client settings survive
+      ansible.builtin.assert:
+        that: "molecule_ssh_distribution_lines | default([]) | difference(_ssh_verify_client.stdout_lines) == []"
+        quiet: true
+
+    - name: Verify cryptographic policy in effective configurations
+      ansible.builtin.include_tasks: verify-crypto.tasks.yml
+      loop: "{{ ([{'name': 'client', 'config': molecule_ssh_client_config}] if ssh_client_config_enabled | default(true)
+        else []) + ([{'name': 'server', 'config': molecule_ssh_server_config}] if molecule_ssh_server | default(false)
+        else []) }}"
+      loop_control:
+        loop_var: molecule_ssh_crypto
+        label: "{{ molecule_ssh_crypto.name }}"
+
+    - name: Assert the client retains built-in host key ordering without P-256
+      when: ssh_client_config_enabled | default(true)
+      vars:
+        _ssh_default_config: "{{ dict(_ssh_verify_client_defaults.stdout_lines | map('lower') | map('split', ' ', 1)) }}"
+      ansible.builtin.assert:
+        that:
+          - "molecule_ssh_client_config.hostkeyalgorithms.split(',') == _ssh_default_config.hostkeyalgorithms.split(',')
+            | reject('match', '^(ecdsa-sha2-nistp256|sk-|webauthn-)') | list"
+          - "'ssh-ed25519' in molecule_ssh_client_config.hostkeyalgorithms.split(',')"
+
+    - name: Assert server access settings and loaded host keys
+      when: molecule_ssh_server | default(false)
+      vars:
+        # sshd -T repeats list-valued keywords; converting them to a dict keeps only the last entry.
+        _ssh_allowed_users: "{{ _ssh_verify_server.stdout_lines | select('match', '(?i)^allowusers ')
+          | map('regex_replace', '(?i)^allowusers ', '') | map('split') | flatten }}"
+        _ssh_loaded_keys: "{{ _ssh_verify_server.stdout_lines | select('match', '(?i)^hostkey ') | map('regex_replace',
+          '(?i)^hostkey ', '') | list }}"
+      ansible.builtin.assert:
+        that:
+          - molecule_ssh_server_config.port == '2222'
+          - molecule_ssh_server_config.authenticationmethods == 'publickey'
+          - molecule_ssh_server_config.loglevel | lower == 'verbose'
+          - molecule_ssh_server_config.authorizedkeysfile == '/etc/ssh/authorized_keys.d/%u'
+          - "_ssh_allowed_users | sort == molecule_ssh_expected_allow_users | sort"
+          - "_ssh_loaded_keys | sort == molecule_ssh_expected_host_keys | sort"

@@ -3,6 +3,7 @@
   ansible.builtin.import_playbook: oszi.utils.molecule.prepare
 
 # The seeded authorized_keys files reuse the generated key, so they belong here rather than in group_vars.
+
 - name: Generate a throwaway SSH client key for tester and seed stale authorized_keys files
   hosts: all
   become: true
@@ -19,9 +20,12 @@
         group: "{{ item.owner }}"
         mode: "0700"
       loop:
-        - {path: /root/.ssh, owner: root}
-        - {path: /home/tester/.ssh, owner: tester}
-        - {path: /home/intruder/.ssh, owner: intruder}
+        - path: /root/.ssh
+          owner: root
+        - path: /home/tester/.ssh
+          owner: tester
+        - path: /home/intruder/.ssh
+          owner: intruder
       loop_control:
         label: "{{ item.path }}"
 
@@ -76,12 +80,20 @@
         group: "{{ item.owner }}"
         mode: "0600"
       loop:
-        - {dest: /etc/ssh/authorized_keys.d/intruder, owner: root, content: "{{ _ssh_server_public_key }}\n"}
+        - dest: /etc/ssh/authorized_keys.d/intruder
+          owner: root
+          content: "{{ _ssh_server_public_key }}\n"
         - dest: /etc/ssh/authorized_keys.d/tester
           owner: root
           content: "{{ _ssh_server_public_key }}\n{{ _ssh_server_bogus_key }}\n"
-        - {dest: /root/.ssh/authorized_keys, owner: root, content: "{{ _ssh_server_public_key }}\n"}
-        - {dest: /home/tester/.ssh/authorized_keys, owner: tester, content: "{{ _ssh_server_public_key }}\n"}
-        - {dest: /home/intruder/.ssh/authorized_keys, owner: intruder, content: "{{ _ssh_server_public_key }}\n"}
+        - dest: /root/.ssh/authorized_keys
+          owner: root
+          content: "{{ _ssh_server_public_key }}\n"
+        - dest: /home/tester/.ssh/authorized_keys
+          owner: tester
+          content: "{{ _ssh_server_public_key }}\n"
+        - dest: /home/intruder/.ssh/authorized_keys
+          owner: intruder
+          content: "{{ _ssh_server_public_key }}\n"
       loop_control:
         label: "{{ item.dest }}"

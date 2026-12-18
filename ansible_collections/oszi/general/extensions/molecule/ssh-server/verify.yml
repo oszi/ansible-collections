@@ -1,6 +1,9 @@
 ---
-- name: Import the SSH capability queries
-  ansible.builtin.import_playbook: ../ssh/verify-capabilities.yml
+- name: Verify effective SSH configuration
+  ansible.builtin.import_playbook: ../ssh/verify-config.yml
 
-- name: Import the shared verify playbook
+- name: Verify files, services and live connections
   ansible.builtin.import_playbook: oszi.utils.molecule.verify
+
+- name: Verify server configuration transitions
+  ansible.builtin.import_playbook: verify-transitions.yml

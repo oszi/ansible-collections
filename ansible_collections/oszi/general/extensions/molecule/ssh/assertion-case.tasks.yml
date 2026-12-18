@@ -1,0 +1,35 @@
+---
+- name: "Reject invalid SSH input: {{ molecule_ssh_assertion_case.name }}"
+  block:
+    - name: Run the SSH assertions with the case inputs
+      ansible.builtin.include_role:
+        name: oszi.general.ssh
+        tasks_from: asserts
+      vars:
+        ssh_server_disabled: "{{ molecule_ssh_assertion_case.vars.ssh_server_disabled | default(true) }}"
+        ssh_client_config_enabled: true
+        ssh_harden_crypto: "{{ molecule_ssh_assertion_case.vars.ssh_harden_crypto | default(true) }}"
+        ssh_harden_crypto_post_quantum_required: "{{ molecule_ssh_assertion_case.vars.ssh_harden_crypto_post_quantum_required
+          | default(false) }}"
+        ssh_harden_crypto_kex_algos: "{{ molecule_ssh_assertion_case.vars.ssh_harden_crypto_kex_algos | default(['mlkem768x25519-sha256'])
+          }}"
+        ssh_host_keys: "{{ molecule_ssh_assertion_case.vars.ssh_host_keys | default(['/etc/ssh/ssh_host_ed25519_key'])
+          }}"
+        ssh_allow_users: "{{ molecule_ssh_assertion_case.vars.ssh_allow_users | default([]) }}"
+        ssh_authorized_keys: "{{ molecule_ssh_assertion_case.vars.ssh_authorized_keys | default({'root': molecule_ssh_placeholder_key})
+          }}"
+        ssh_authorized_keys_exclusive: "{{ molecule_ssh_assertion_case.vars.ssh_authorized_keys_exclusive | default(true)
+          }}"
+        ssh_authorized_keys_immutable: "{{ molecule_ssh_assertion_case.vars.ssh_authorized_keys_immutable | default(not
+          ssh_server_disabled and ssh_authorized_keys_exclusive) }}"
+        ssh_global_known_hosts: "{{ molecule_ssh_assertion_case.vars.ssh_global_known_hosts | default('') }}"
+
+    - name: Fail if invalid input was accepted
+      ansible.builtin.fail:
+        msg: "SSH assertions accepted {{ molecule_ssh_assertion_case.name }}"
+  rescue:
+    - name: Verify the intended assertion rejected the input
+      ansible.builtin.assert:
+        that: "{{ molecule_ssh_assertion_case.that }}"
+        fail_msg: "Unexpected failure: {{ ansible_failed_task.name }}: {{ ansible_failed_result }}"
+        quiet: true

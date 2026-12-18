@@ -1,0 +1,189 @@
+---
+# Pure parser and policy checks do not depend on the distribution.
+
+- name: Verify SSH input validation once
+  hosts: fedora
+  become: true
+  gather_facts: false
+  vars_files:
+    - assertion-cases.vars.yml
+  tasks:
+    - name: Query algorithms without an ssh executable
+      ansible.builtin.include_role:
+        name: oszi.general.ssh
+        tasks_from: facts
+        apply:
+          environment:
+            PATH: /nonexistent
+
+    - name: Assert failed queries export empty lists
+      ansible.builtin.assert:
+        that:
+          - "ansible_facts.ssh_algorithms == {'kex': [], 'key-plain': [], 'key-sig': [], 'sig': []}"
+
+    - name: Accept empty discovery when SSH configuration is disabled
+      ansible.builtin.include_role:
+        name: oszi.general.ssh
+        tasks_from: asserts
+      vars:
+        ssh_server_disabled: true
+        ssh_client_config_enabled: false
+
+    - name: Accept empty discovery with the configured algorithm lists
+      ansible.builtin.include_role:
+        name: oszi.general.ssh
+        tasks_from: asserts
+        public: true
+      vars:
+        ssh_server_disabled: true
+
+    - name: Assert empty facts omit optional algorithms and retain the static client algorithms
+      vars:
+        _ssh_algorithms:
+          - "{{ ssh_harden_crypto_kex_algos }}"
+          - "{{ ssh_harden_crypto_pubkey_accepted_algos }}"
+          - "{{ ssh_client_host_key_algos }}"
+          - "{{ ssh_harden_crypto_ca_signature_algos }}"
+      ansible.builtin.assert:
+        that:
+          - _ssh_algorithms | flatten | select('match', '^(mlkem1024|ssh-mldsa|sk-ecdsa-sha2-nistp384)') is not
+            truthy
+          - ssh_harden_crypto_kex_algos | flatten is truthy
+          - ssh_harden_crypto_pubkey_accepted_algos | flatten is truthy
+          - ssh_client_host_key_algos | flatten is truthy
+          - ssh_harden_crypto_ca_signature_algos | flatten is truthy
+          - ssh_mldsa_key_types == []
+
+    - name: Verify optional signature selection with and without PQ required
+      vars:
+        _ssh_optional_pubkeys:
+          - ssh-mldsa87-p384-cert
+          - ssh-mldsa87-p384
+          - ssh-mldsa44-ed25519-cert
+          - ssh-mldsa44-ed25519
+          - sk-ecdsa-sha2-nistp384-cert-v01@openssh.com
+          - sk-ecdsa-sha2-nistp384@openssh.com
+        _ssh_optional_signatures: "{{ _ssh_optional_pubkeys | reject('search', '-cert') | list }}"
+        ansible_facts:
+          ssh_algorithms:
+            key-sig: "{{ item.0.pubkey }}"
+            sig: "{{ item.0.ca }}"
+        ssh_harden_crypto_post_quantum_required: "{{ item.1 }}"
+      ansible.builtin.assert:
+        that:
+          - ssh_harden_crypto_pubkey_accepted_algos | flatten | select('match', '^(ssh-mldsa|sk-ecdsa-)') | list
+            == item.0.pubkey
+          - ssh_harden_crypto_ca_signature_algos | flatten | select('match', '^(ssh-mldsa|sk-ecdsa-)') | list ==
+            item.0.ca | reject('search', '-cert') | list
+          - ssh_harden_crypto_ca_signature_algos | flatten | select('search', '-cert') is not truthy
+          - ssh_harden_crypto_host_key_algos | flatten | select('match', '^sk-') is not truthy
+          - ssh_harden_crypto_host_key_algos | flatten | select('match', '^ssh-mldsa') | list == item.0.pubkey |
+            select('match', '^ssh-mldsa') | list
+          - ('ssh-ed25519' in ssh_harden_crypto_host_key_algos | flatten) == (not item.1)
+          - "'ssh-ed25519' in ssh_harden_crypto_pubkey_accepted_algos | flatten"
+          - "'ssh-ed25519' in ssh_harden_crypto_ca_signature_algos | flatten"
+      loop: "{{ [ {'pubkey': [], 'ca': []}, {'pubkey': _ssh_optional_pubkeys, 'ca': []}, {'pubkey': [], 'ca': _ssh_optional_pubkeys},
+        {'pubkey': _ssh_optional_pubkeys, 'ca': _ssh_optional_signatures}, ] | product([false, true]) | list }}"
+
+    - name: Verify rejected inputs
+      vars:
+        # Isolate validation cases from the empty discovery facts and the host's SSH version.
+        ansible_facts:
+          ssh_algorithms:
+            kex:
+              - mlkem768x25519-sha256
+            key-plain:
+              - ssh-mldsa44-ed25519
+            key-sig:
+              - ssh-mldsa44-ed25519
+            sig:
+              - ssh-mldsa44-ed25519
+      ansible.builtin.include_tasks: assertion-case.tasks.yml
+      loop: "{{ molecule_ssh_assertion_cases }}"
+      loop_control:
+        loop_var: molecule_ssh_assertion_case
+        label: "{{ molecule_ssh_assertion_case.name }}"
+
+    - name: Accept supported authorized keys with options and comments containing key-like text
+      ansible.builtin.include_role:
+        name: oszi.general.ssh
+        tasks_from: asserts
+        public: true
+      vars:
+        ssh_server_disabled: false
+        ssh_authorized_keys:
+          root: |-
+            ssh-ed25519 AAAA backup AAAA-record
+            command="echo value AAAA",restrict ssh-ed25519 AAAA placeholder
+            # ecdsa-sha2-nistp256 AAAA retired-key
+              # restrict ecdsa-sha2-nistp384 AAAA retired-key
+
+    - name: Accept supported certificate authorities with different option positions
+      ansible.builtin.include_role:
+        name: oszi.general.ssh
+        tasks_from: asserts
+      vars:
+        ssh_server_disabled: false
+        ssh_host_keys:
+          - /etc/ssh/ssh_host_ecdsa384_key
+          - /etc/ssh/ssh_host_ecdsa521_key
+        ssh_authorized_keys:
+          root: |-
+            cert-authority ssh-ed25519 AAAA placeholder
+            ecdsa-sha2-nistp384 AAAA placeholder
+            cert-authority ecdsa-sha2-nistp521 AAAA placeholder
+            cert-authority,restrict ssh-rsa AAAA placeholder
+            restrict,command="echo \"quoted\", text",cert-authority sk-ssh-ed25519@openssh.com AAAA placeholder
+
+    - name: Verify extraction of user key types from authorized_keys
+      ansible.builtin.assert:
+        that: item.keys_text | regex_findall(ssh_authorized_key_type_regex) == item.types
+        quiet: true
+      loop:
+        - keys_text: |-
+            ssh-ed25519 AAAA backup AAAA-record
+            ssh-rsa AAAA ecdsa-sha2-nistp256 AAAA
+            sk-ssh-ed25519@openssh.com AAAA placeholder
+            ecdsa-sha2-nistp521 AAAA placeholder
+          types:
+            - ssh-ed25519
+            - ssh-rsa
+            - sk-ssh-ed25519@openssh.com
+            - ecdsa-sha2-nistp521
+        - keys_text: |-
+            command="echo value AAAA",restrict ssh-ed25519 AAAA placeholder
+            restrict,command="echo \"quoted\", cert-authority ecdsa-sha2-nistp256 AAAA" ssh-rsa AAAA placeholder
+            environment="NAME=cert-authority",no-pty sk-ssh-ed25519@openssh.com AAAA placeholder
+          types:
+            - ssh-ed25519
+            - ssh-rsa
+            - sk-ssh-ed25519@openssh.com
+        - keys_text: |-
+            cert-authority ssh-ed25519 AAAA placeholder
+            cert-authority,restrict ecdsa-sha2-nistp256 AAAA placeholder
+            restrict,cert-authority,command="echo text" ssh-rsa AAAA placeholder
+            restrict,command="echo \"quoted\", text",cert-authority sk-ssh-ed25519@openssh.com AAAA placeholder
+            CERT-AUTHORITY ecdsa-sha2-nistp384 AAAA placeholder
+          types:
+            - ssh-ed25519
+            - ecdsa-sha2-nistp256
+            - ssh-rsa
+            - sk-ssh-ed25519@openssh.com
+            - ecdsa-sha2-nistp384
+        - keys_text: |-
+            # ecdsa-sha2-nistp256 AAAA retired-key
+              # restrict ecdsa-sha2-nistp384 AAAA retired-key
+          types: []
+        - keys_text: |-
+            command="echo ignored,cert-authority",restrict ecdsa-sha2-nistp256 AAAA placeholder
+            environment="NAME=cert-authority" sk-ecdsa-sha2-nistp256@openssh.com AAAA placeholder
+          types:
+            - ecdsa-sha2-nistp256
+            - sk-ecdsa-sha2-nistp256@openssh.com
+        - keys_text: "  restrict,command=\"echo \\\\\"quoted\\\" value AAAA\" ssh-ed25519 AAAA placeholder"
+          types:
+            - ssh-ed25519
+        - keys_text: "\tno-pty\tssh-ed25519\tAAAA placeholder\r\nssh-rsa AAAA placeholder" # noqa: no-tabs
+          types:
+            - ssh-ed25519
+            - ssh-rsa

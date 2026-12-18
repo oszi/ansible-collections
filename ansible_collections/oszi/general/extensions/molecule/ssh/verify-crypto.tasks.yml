@@ -1,0 +1,41 @@
+---
+# These are policy invariants, independent of the role's list-building expressions.
+
+- name: "Assert hardened crypto policy for {{ molecule_ssh_crypto.name }}"
+  vars:
+    _ssh_config: "{{ molecule_ssh_crypto.config }}"
+    _ssh_kex: "{{ _ssh_config.kexalgorithms.split(',') }}"
+    _ssh_pubkeys: "{{ _ssh_config.pubkeyacceptedalgorithms.split(',') }}"
+    _ssh_ca: "{{ _ssh_config.casignaturealgorithms.split(',') }}"
+    _ssh_hostkeys: "{{ _ssh_config.hostkeyalgorithms.split(',') }}"
+    _ssh_classical_kex: [ecdh-sha2-nistp384, ecdh-sha2-nistp521, diffie-hellman-group16-sha512]
+    _ssh_pq_required: "{{ ssh_harden_crypto_post_quantum_required | default(false) }}"
+  ansible.builtin.assert:
+    that:
+      - "_ssh_config.ciphers.split(',') | sort == ['aes256-gcm@openssh.com', 'chacha20-poly1305@openssh.com']"
+      - "_ssh_config.macs.split(',') | sort == ['hmac-sha2-256-etm@openssh.com', 'hmac-sha2-512-etm@openssh.com']"
+      - _ssh_config.requiredrsasize == '3072'
+      - _ssh_config.rekeylimit == '1073741824 3600'
+      - "(_ssh_kex + _ssh_pubkeys + _ssh_ca + _ssh_hostkeys) | select('search', 'nistp256') is not truthy"
+      - "_ssh_kex | reject('match', '^(mlkem|sntrup|ecdh-sha2-nistp(384|521)$|diffie-hellman-group16-sha512$)') is
+        not truthy"
+      - "_ssh_kex[0] is match('^mlkem')"
+      - "_ssh_kex | select('match', '^sntrup') is truthy"
+      - "(_ssh_kex | intersect(_ssh_classical_kex) | sort) == ([] if _ssh_pq_required else _ssh_classical_kex | sort)"
+      - "['ssh-ed25519', 'rsa-sha2-512', 'rsa-sha2-256', 'ecdsa-sha2-nistp384', 'ecdsa-sha2-nistp521'] | difference(_ssh_pubkeys)
+        == []"
+      - "molecule_ssh_crypto.name != 'client' or _ssh_pubkeys.index('rsa-sha2-512') < _ssh_pubkeys.index('rsa-sha2-256')"
+      - "molecule_ssh_crypto.name != 'client' or _ssh_pubkeys.index('rsa-sha2-512-cert-v01@openssh.com')
+        < _ssh_pubkeys.index('rsa-sha2-256-cert-v01@openssh.com')"
+      - "['ssh-ed25519', 'rsa-sha2-512', 'rsa-sha2-256'] | difference(_ssh_ca) == []"
+      - "(_ssh_pubkeys + _ssh_ca + _ssh_hostkeys) | intersect(['ssh-rsa', 'ssh-dss']) == []"
+      - "(_ssh_pubkeys + _ssh_ca + _ssh_hostkeys) | reject('match',
+        '^(ssh-ed25519|ssh-mldsa|rsa-sha2-|ecdsa-sha2-nistp|sk-ssh-ed25519|sk-ecdsa-sha2-nistp)') is not truthy"
+      - "_ssh_ca | select('search', '-cert') is not truthy"
+      - "_ssh_hostkeys | select('match', '^(sk-|webauthn-)') is not truthy"
+      - "molecule_ssh_crypto.name != 'server' or not _ssh_pq_required or (_ssh_hostkeys is truthy and _ssh_hostkeys
+        | reject('match', '^ssh-mldsa') is not truthy)"
+      - "molecule_ssh_crypto.name != 'server' or _ssh_pq_required or 'ssh-ed25519' in _ssh_hostkeys"
+      - "('ssh-mldsa44-ed25519' in _ssh_pubkeys) == ('ssh-mldsa44-ed25519' in molecule_ssh_capabilities['key-sig'])"
+      - "('ssh-mldsa44-ed25519' in _ssh_ca) == ('ssh-mldsa44-ed25519' in molecule_ssh_capabilities['sig'])"
+    quiet: true

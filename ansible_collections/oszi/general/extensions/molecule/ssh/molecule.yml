@@ -1,17 +1,5 @@
 ---
-# Molecule scenario for oszi.general.ssh; shared settings come from ../config.yml.
-# The container guard sets ssh_server_disabled, so the role removes openssh-server, which prepare installs
-# first, and deletes the overridable sshd_config. Host keys stay, the client package is installed, and the
-# client drop-in is written: ssh -G shows the hardened crypto and the global settings, while the
-# distribution settings the drop-in does not touch survive. Fedora's crypto-policies live in a Match final
-# block, so the drop-in wins without replacing /etc/ssh/ssh_config; the default host keys include ML-DSA
-# when supported by ssh -Q. The global settings use the role default of ssh_client_config_extra, loaded from
-# the defaults file rather than copied here. verify.yml also drives the role's lockout assertions in check mode.
-# The authorized keys are enabled explicitly despite the disabled server: the default exclusive mode writes the
-# placeholder keys verbatim to the users' own ~/.ssh/authorized_keys, replacing the stale file seeded for tester
-# and tightening the directory seeded by the shared prepare. Root is the ansible user, so the check-mode
-# assertions in verify.yml keep failing on the assertions they target.
-# Group_vars replace lists as a whole, so the command list is built from _common, _extra and _distro parts.
+# SSH integration scenario; shared lifecycle and platforms come from ../config.yml.
 provisioner:
   inventory:
     group_vars:
@@ -25,96 +13,93 @@ provisioner:
           tester: |-
             {{ molecule_ssh_placeholder_key }} tester
             from="0.0.0.0/0",restrict,command="echo text" {{ molecule_ssh_placeholder_key }} tester-restricted
-        # A well-formed but worthless Ed25519 key.
-        molecule_ssh_placeholder_key: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        molecule_ssh_placeholder_key: ssh-ed25519
+          AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
         ssh_global_known_hosts: |
           # Managed test hosts
           host.example,192.0.2.1 {{ molecule_ssh_placeholder_key }}
           [host.example]:2222 {{ molecule_ssh_placeholder_key }}
           @cert-authority *.example {{ molecule_ssh_placeholder_key }} example-ca
-        molecule_prepare_packages: [openssh-server]
+        molecule_prepare_packages:
+          - openssh-server
         molecule_prepare_seed_files:
           - path: /etc/ssh/ssh_known_hosts
-            content: "# Stale known hosts\n"
+            content: |
+              # Stale known hosts
             owner: tester
             group: tester
             mode: "0600"
           - path: /home/tester/.ssh/authorized_keys
-            content: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA stale\n"
+            content: |
+              ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA stale
             owner: tester
             group: tester
             mode: "0644"
-        molecule_verify_role_defaults_file: "${MOLECULE_PROJECT_DIRECTORY}/roles/ssh/defaults/main.yml"
+        molecule_verify_role_defaults_file: ${MOLECULE_PROJECT_DIRECTORY}/roles/ssh/defaults/main.yml
         molecule_verify_paths:
-          - {path: /etc/ssh/sshd_config, state: absent}
-          - {path: /etc/ssh/authorized_keys.d, state: absent}
-          # Seeded tester:tester 0755; the role tightens permissions as the user.
-          - {path: /home/tester/.ssh, state: directory, mode: "0700", owner: tester, group: tester}
-          # The seeded stale key is gone, the configured lines are written verbatim.
+          - path: /etc/ssh/sshd_config
+            state: absent
+          - path: /etc/ssh/authorized_keys.d
+            state: absent
+          - path: /home/tester/.ssh
+            state: directory
+            mode: "0700"
+            owner: tester
+            group: tester
           - path: /home/tester/.ssh/authorized_keys
             mode: "0600"
             owner: tester
             group: tester
-            content: "{{ ssh_authorized_keys.tester }}\n"
+            content: |
+              # Ansible managed
+              {{ ssh_authorized_keys.tester }}
           - path: /root/.ssh/authorized_keys
             mode: "0600"
             owner: root
             group: root
-            content: "{{ ssh_authorized_keys.root }}\n"
-          # Pre-existing host keys are left alone.
-          - {path: /etc/ssh/ssh_host_ed25519_key, mode: "0600", owner: root}
+            content: |
+              # Ansible managed
+              {{ ssh_authorized_keys.root }}
+          - path: /etc/ssh/ssh_host_ed25519_key
+            mode: "0600"
+            owner: root
           - path: /etc/ssh/ssh_known_hosts
             mode: "0644"
             owner: root
             group: root
             content: "{{ ssh_global_known_hosts }}"
-          # The extra lines are written verbatim.
           - path: /etc/ssh/ssh_config.d/10-ansible-managed.conf
             mode: "0644"
             owner: root
             group: root
-            lines: "{{ ['GlobalKnownHostsFile /etc/ssh/ssh_known_hosts']
-              + (molecule_role_defaults.ssh_client_config_extra | trim).splitlines() }}"
-        molecule_verify_commands: "{{ molecule_verify_commands_common + molecule_verify_commands_extra
-          + molecule_verify_commands_distro }}"
-        # Every line of ssh_client_config_extra is in effect; ssh -G prints keywords in lower case and
-        # yes/no values as true/false, so UpdateHostKeys is checked separately below.
-        molecule_verify_commands_extra: >-
-          {{ (molecule_role_defaults.ssh_client_config_extra | trim).splitlines()
-          | reject('match', '^UpdateHostKeys ')
-          | map('regex_replace', '^(.*)$$', 'ssh -G localhost | grep -Fxi "\1"')
-          | map('community.general.dict_kv', 'cmd') }}
-        molecule_verify_commands_common:
-          - {cmd: "ssh -G localhost | grep -Fxi 'globalknownhostsfile /etc/ssh/ssh_known_hosts'"}
-          - {cmd: "ssh -G localhost | grep -Fxi 'kexalgorithms {{ molecule_ssh_kex_algos }}'"}
-          - {cmd: "ssh -G localhost | grep -Fxi 'pubkeyacceptedalgorithms {{ molecule_ssh_pubkey_algos }}'"}
-          - {cmd: "ssh -G localhost | grep -Fxi 'casignaturealgorithms {{ molecule_ssh_ca_algos }}'"}
-          - {cmd: "ssh -G localhost | grep -Fxi 'hostkeyalgorithms {{ molecule_ssh_client_host_key_algos }}'"}
-          - {cmd: "! command -v sshd"}
-          # The distribution ssh_config is kept, with its include of the drop-ins; the crypto settings sit in a Host * block.
-          - {cmd: "grep -Fx 'Include /etc/ssh/ssh_config.d/*.conf' /etc/ssh/ssh_config"}
-          - {cmd: "grep -c '^Host \\*$$' /etc/ssh/ssh_config.d/10-ansible-managed.conf", stdout: "1"}
-          - {cmd: "ssh -G localhost | grep -Fxi 'ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com'"}
-          - {cmd: "ssh -G localhost | grep -Fxi 'macs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com'"}
-          - {cmd: "ssh -G localhost | grep -Fxi 'requiredrsasize 3072'"}
-          - {cmd: "ssh -G localhost | grep -Fxi 'rekeylimit 1073741824 3600'"}
-          - {cmd: "ssh -G localhost | grep -Fxi 'updatehostkeys true'"}
+            lines: "{{ ['GlobalKnownHostsFile /etc/ssh/ssh_known_hosts'] + (molecule_role_defaults.ssh_client_config_extra
+              | trim).splitlines() }}"
+        molecule_ssh_client_settings: >-
+          {{ dict((molecule_role_defaults.ssh_client_config_extra | trim | lower).splitlines() | map('split', ' ', 1))
+            | combine({'globalknownhostsfile': '/etc/ssh/ssh_known_hosts'}) }}
       redhat:
-        # The unit files go with the package.
         molecule_verify_packages:
-          present: [openssh-clients]
-          absent: [openssh-server]
-        molecule_verify_commands_distro:
-          - {cmd: "systemctl show --property=LoadState --value sshd.service", stdout: "not-found"}
-          - {cmd: "systemctl show --property=LoadState --value sshd.socket", stdout: "not-found"}
-          # Fedora's own drop-in survives, and ML-DSA user keys and host keys are accepted despite crypto-policies.
-          - {cmd: "ssh -G localhost | grep -Fxi 'forwardx11trusted yes'"}
+          present:
+            - openssh-clients
+          absent:
+            - openssh-server
+        molecule_verify_units:
+          - name: sshd.service
+            load: not-found
+          - name: sshd.socket
+            load: not-found
+        molecule_ssh_distribution_lines:
+          - forwardx11trusted yes
       debian:
         molecule_verify_packages:
-          present: [openssh-client]
-          absent: [openssh-server]
-        molecule_verify_commands_distro:
-          - {cmd: "systemctl show --property=LoadState --value ssh.service", stdout: "not-found"}
-          - {cmd: "systemctl show --property=LoadState --value ssh.socket", stdout: "not-found"}
-          # Debian's Host * block survives.
-          - {cmd: "ssh -G localhost | grep -Fxi 'sendenv LC_*'"}
+          present:
+            - openssh-client
+          absent:
+            - openssh-server
+        molecule_verify_units:
+          - name: ssh.service
+            load: not-found
+          - name: ssh.socket
+            load: not-found
+        molecule_ssh_distribution_lines:
+          - sendenv LC_*

@@ -1,0 +1,98 @@
+---
+molecule_ssh_assertion_cases:
+  - name: client-only PQ mode to require hardening
+    vars:
+      ssh_server_disabled: true
+      ssh_harden_crypto: false
+      ssh_harden_crypto_post_quantum_required: true
+    that:
+      - ansible_failed_task.name == 'Assert prerequisites for post-quantum crypto'
+      - ansible_failed_result.msg == 'ssh_harden_crypto_post_quantum_required needs ssh_harden_crypto'
+  - name: the AllowUsers lockout assertion to fail without the ansible user
+    vars:
+      ssh_server_disabled: false
+      ssh_allow_users:
+        - tester
+    that:
+      - ansible_failed_task.name == 'Assert prerequisites to prevent a lockout'
+  - name: the immutable authorized_keys lockout assertion to fail without the ansible user
+    vars:
+      ssh_server_disabled: false
+      ssh_authorized_keys:
+        tester: "{{ molecule_ssh_placeholder_key }} placeholder"
+    that:
+      - ansible_failed_task.name == 'Assert prerequisites for immutable authorized_keys'
+  - name: the immutable authorized_keys assertion to fail without exclusive keys
+    vars:
+      ssh_server_disabled: false
+      ssh_authorized_keys_exclusive: false
+      ssh_authorized_keys_immutable: true
+    that:
+      - ansible_failed_task.name == 'Assert prerequisites for immutable authorized_keys'
+  - name: the empty authorized keys assertion to fail with a blank value
+    vars:
+      ssh_server_disabled: false
+      ssh_authorized_keys:
+        root: "  "
+    that:
+      - ansible_failed_task.name == 'Assert that the authorized keys are not empty'
+  - name: malformed authorized keys to fail before configuration
+    vars:
+      ssh_server_disabled: false
+      ssh_authorized_keys:
+        root: |-
+          {{ molecule_ssh_placeholder_key }} valid
+          not-a-public-key
+    that:
+      - ansible_failed_task.name == 'Assert that the exclusive authorized keys are well-formed'
+      - >-
+        'not-a-public-key' in (ansible_failed_result.results | map(attribute='msg') | join('\n'))
+  - name: malformed global known hosts to fail before configuration
+    vars:
+      ssh_server_disabled: true
+      ssh_global_known_hosts: |
+        host.example {{ molecule_ssh_placeholder_key }} valid
+        @unknown-marker host.example {{ molecule_ssh_placeholder_key }}
+        other.example ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA truncated
+        host.example
+    that:
+      - ansible_failed_task.name == 'Assert that the global known hosts are well-formed'
+      - "'@unknown-marker' in ansible_failed_result.msg"
+      - "'truncated' in ansible_failed_result.msg"
+      - "'| host.example' in ansible_failed_result.msg"
+      - "'valid' not in ansible_failed_result.msg"
+  - name: the hardened crypto assertion to fail with post-quantum required but no ML-DSA host key
+    vars:
+      ssh_harden_crypto_post_quantum_required: true
+      ssh_server_disabled: false
+      ssh_host_keys:
+        - /etc/ssh/ssh_host_ed25519_key
+    that:
+      - ansible_failed_task.name == 'Assert that SSH host keys are present for hardened crypto'
+  - name: the host key assertion to fail with an unsized ECDSA host key
+    vars:
+      ssh_server_disabled: false
+      ssh_host_keys:
+        - /etc/ssh/ssh_host_ecdsa_key
+    that:
+      - ansible_failed_task.name == 'Assert that SSH host key paths match'
+  - name: the authorized keys assertion to fail with P-256 keys
+    vars:
+      ssh_server_disabled: false
+      ssh_authorized_keys:
+        root: |-
+          {{ molecule_ssh_placeholder_key }} placeholder
+          command="echo ignored,cert-authority",restrict ecdsa-sha2-nistp256 AAAA placeholder
+          cert-authority ecdsa-sha2-nistp384 AAAA placeholder
+    that:
+      - ansible_failed_task.name == 'Assert that the authorized keys are accepted by hardened crypto'
+      - "'ecdsa-sha2-nistp256' in ansible_failed_result.msg"
+      - "'ecdsa-sha2-nistp384' not in ansible_failed_result.msg"
+      - "'ssh-ed25519' not in ansible_failed_result.msg"
+  - name: the crypto assertion to reject a P-256 hybrid override
+    vars:
+      ssh_server_disabled: true
+      ssh_harden_crypto_kex_algos:
+        - mlkem768nistp256-sha256
+    that:
+      - ansible_failed_task.name == 'Assert that hardened crypto excludes P-256'

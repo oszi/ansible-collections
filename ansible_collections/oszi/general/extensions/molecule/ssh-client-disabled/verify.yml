@@ -1,3 +1,6 @@
 ---
-- name: Import the shared verify playbook
+- name: Verify effective SSH configuration
+  ansible.builtin.import_playbook: ../ssh/verify-config.yml
+
+- name: Verify files, packages and services
   ansible.builtin.import_playbook: oszi.utils.molecule.verify

@@ -1,0 +1,99 @@
+---
+- name: Verify client exceptions and optional configuration
+  hosts: all
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Query SSH capabilities for client configuration
+      ansible.builtin.include_role:
+        name: oszi.general.ssh
+        tasks_from: facts
+
+    - name: Record the managed known hosts file
+      ansible.builtin.stat:
+        path: /etc/ssh/ssh_known_hosts
+        checksum_algorithm: sha256
+      register: _ssh_known_hosts_before
+
+    - name: Exercise client configuration changes
+      block:
+        - name: Configure a legacy-host exception
+          ansible.builtin.include_role:
+            name: oszi.general.ssh
+            tasks_from: client-config
+          vars:
+            ssh_client_config_extra: |
+              GlobalKnownHostsFile /nonexistent
+              Match host legacy.example
+                KexAlgorithms +diffie-hellman-group14-sha256
+
+        - name: Read effective settings for the exception and an ordinary host
+          ansible.builtin.command:
+            argv: [ssh, -G, "{{ item }}"]
+          loop: [legacy.example, ordinary.example]
+          register: _ssh_client_exceptions
+          changed_when: false
+
+        - name: Assert the exception is isolated and managed known hosts take precedence
+          vars:
+            _ssh_legacy: "{{ dict(_ssh_client_exceptions.results[0].stdout_lines | map('split', ' ', 1)) }}"
+            _ssh_ordinary: "{{ dict(_ssh_client_exceptions.results[1].stdout_lines | map('split', ' ', 1)) }}"
+          ansible.builtin.assert:
+            that:
+              - "'diffie-hellman-group14-sha256' in _ssh_legacy.kexalgorithms.split(',')"
+              - "'diffie-hellman-group14-sha256' not in _ssh_ordinary.kexalgorithms.split(',')"
+              - _ssh_legacy.globalknownhostsfile == '/etc/ssh/ssh_known_hosts'
+              - _ssh_ordinary.globalknownhostsfile == '/etc/ssh/ssh_known_hosts'
+
+        - name: Configure extra settings and known hosts without hardening
+          ansible.builtin.include_role:
+            name: oszi.general.ssh
+            tasks_from: client-config
+          vars:
+            ssh_harden_crypto: false
+            ssh_client_config_extra: "ServerAliveInterval 17\n"
+
+        - name: Read the unhardened drop-in
+          ansible.builtin.slurp:
+            src: /etc/ssh/ssh_config.d/10-ansible-managed.conf
+          register: _ssh_unhardened_dropin
+
+        - name: Assert only the requested client settings remain
+          vars:
+            _ssh_content: "{{ _ssh_unhardened_dropin.content | b64decode }}"
+          ansible.builtin.assert:
+            that:
+              - "'ServerAliveInterval 17' in _ssh_content"
+              - "'GlobalKnownHostsFile /etc/ssh/ssh_known_hosts' in _ssh_content"
+              - "_ssh_content is not search('(?m)^(Host|  Ciphers|  MACs|  KexAlgorithms|  HostKeyAlgorithms) ' )"
+
+        - name: Remove the empty client configuration
+          ansible.builtin.include_role:
+            name: oszi.general.ssh
+            tasks_from: client-config
+          vars:
+            ssh_harden_crypto: false
+            ssh_client_config_extra: ""
+            ssh_global_known_hosts: ""
+
+        - name: Check that the unused drop-in was removed
+          ansible.builtin.stat:
+            path: /etc/ssh/ssh_config.d/10-ansible-managed.conf
+          register: _ssh_empty_dropin
+
+        - name: Check that empty known hosts input preserves existing trust
+          ansible.builtin.stat:
+            path: /etc/ssh/ssh_known_hosts
+            checksum_algorithm: sha256
+          register: _ssh_known_hosts_after
+
+        - name: Assert removal and preservation semantics
+          ansible.builtin.assert:
+            that:
+              - not _ssh_empty_dropin.stat.exists
+              - _ssh_known_hosts_before.stat.checksum == _ssh_known_hosts_after.stat.checksum
+      always:
+        - name: Restore the scenario client configuration
+          ansible.builtin.include_role:
+            name: oszi.general.ssh
+            tasks_from: client-config

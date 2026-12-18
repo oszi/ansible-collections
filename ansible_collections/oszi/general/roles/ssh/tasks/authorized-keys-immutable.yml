@@ -27,7 +27,7 @@
     _ssh_passwd: "{{ _ssh_authorized_keys_passwd_result.results
       | map(attribute='ansible_facts.getent_passwd') | combine }}"
   ansible.builtin.copy:
-    content: "{{ item.value | trim }}\n"
+    content: "# Ansible managed\n{{ item.value | trim }}\n"
     dest: "{{ [ssh_authorized_keys_d_path, item.key] | path_join }}"
     owner: "root"
     group: "{{ _ssh_passwd[item.key][2] | default(omit) }}"

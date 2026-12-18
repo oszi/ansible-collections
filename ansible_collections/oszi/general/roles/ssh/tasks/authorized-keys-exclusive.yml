@@ -17,7 +17,7 @@
   become: true
   become_user: "{{ item.key }}"
   ansible.builtin.copy:
-    content: "{{ item.value | trim }}\n"
+    content: "# Ansible managed\n{{ item.value | trim }}\n"
     dest: "~{{ item.key }}/.ssh/authorized_keys"
     owner: "{{ item.key }}"
     mode: "0600"

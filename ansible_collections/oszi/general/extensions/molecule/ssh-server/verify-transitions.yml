@@ -1,0 +1,288 @@
+---
+- name: Verify SSH safety, trust and lifecycle transitions
+  hosts: all
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Load the generated client keys
+      ansible.builtin.include_tasks: ../ssh/server-client-keys.tasks.yml
+
+    # The known hosts file is the target of the malformed input below and must stay as it is, absent here.
+    - name: Record configuration before rejected input
+      ansible.builtin.stat:
+        path: "{{ item }}"
+        checksum_algorithm: sha256
+      loop:
+        - /etc/ssh/sshd_config
+        - /etc/ssh/ssh_config.d/10-ansible-managed.conf
+        - /etc/ssh/ssh_known_hosts
+        - /etc/ssh/authorized_keys.d/root
+        - /etc/ssh/authorized_keys.d/tester
+      register: _ssh_before_rejection
+
+    # Normal mode is intentional: moving a write before validation must fail this test.
+    - name: Reject malformed input without changing working configuration
+      block:
+        - name: Apply malformed known hosts alongside valid configuration changes
+          ansible.builtin.include_role:
+            name: oszi.general.ssh
+          vars:
+            ssh_manage_packages: false
+            ssh_global_known_hosts: "not-a-known-host\n"
+            ssh_server_config_extra: "Banner /etc/issue\n"
+            ssh_authorized_keys:
+              root: "{{ molecule_ssh_public_key }}"
+              tester: "restrict {{ molecule_ssh_public_key }}"
+
+        - name: Fail if malformed input was accepted
+          ansible.builtin.fail:
+            msg: The role accepted malformed known hosts
+      rescue:
+        - name: Assert known hosts validation rejected the input
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.name == 'Assert that the global known hosts are well-formed'
+
+    - name: Read configuration after rejected input
+      ansible.builtin.stat:
+        path: "{{ item.item }}"
+        checksum_algorithm: sha256
+      loop: "{{ _ssh_before_rejection.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      register: _ssh_after_rejection
+
+    - name: Assert rejected input preserved configuration and permissions
+      ansible.builtin.assert:
+        that:
+          - item.stat.exists == item.item.stat.exists
+          - not item.stat.exists or item.stat.checksum == item.item.stat.checksum
+          - not item.stat.exists or item.stat.mode == item.item.stat.mode
+          - not item.stat.exists or item.stat.uid == item.item.stat.uid
+          - not item.stat.exists or item.stat.gid == item.item.stat.gid
+        quiet: true
+      loop: "{{ _ssh_after_rejection.results }}"
+      loop_control:
+        label: "{{ item.item.item }}"
+
+    - name: Exercise certificate trust, key migration and service management
+      block:
+        - name: Generate a throwaway certificate authority and replacement user key
+          ansible.builtin.command:
+            argv: [ssh-keygen, -q, -t, ed25519, -N, "", -f, "{{ item }}"]
+            creates: "{{ item }}"
+          loop:
+            - /root/molecule_ca
+            - /root/molecule_replacement
+          no_log: true
+
+        - name: Sign host and user certificates with the throwaway authority
+          ansible.builtin.command:
+            argv: "{{ ['ssh-keygen', '-q', '-s', '/root/molecule_ca', '-I', 'molecule', '-V', '-1m:+1d'] + item }}"
+          loop:
+            - [-h, -n, 127.0.0.1, /etc/ssh/ssh_host_ed25519_key.pub]
+            - [-n, tester, /home/tester/.ssh/id_ed25519.pub]
+          changed_when: true
+          no_log: true
+
+        - name: Read the certificate authority and replacement public keys
+          ansible.builtin.slurp:
+            src: "{{ item }}"
+          loop:
+            - /root/molecule_ca.pub
+            - /root/molecule_replacement.pub
+          register: _ssh_transition_public_keys
+
+        - name: Configure host and user certificate trust
+          ansible.builtin.include_role:
+            name: oszi.general.ssh
+          vars:
+            ssh_manage_packages: false
+            ssh_server_config_extra: "HostCertificate /etc/ssh/ssh_host_ed25519_key-cert.pub\n"
+            ssh_global_known_hosts: "@cert-authority [127.0.0.1]:2222 {{ _ssh_transition_public_keys.results[0].content
+              | b64decode }}"
+            ssh_authorized_keys:
+              root: "{{ molecule_ssh_public_key }}"
+              tester: "cert-authority {{ _ssh_transition_public_keys.results[0].content | b64decode }}"
+
+        - name: Authenticate both certificates using only managed trust
+          become: true
+          become_user: tester
+          ansible.builtin.command:
+            cmd: "{{ molecule_ssh_client | replace('StrictHostKeyChecking=no', 'StrictHostKeyChecking=yes') }} -p 2222
+              -o HostKeyAlgorithms=ssh-ed25519-cert-v01@openssh.com -o PubkeyAcceptedAlgorithms=ssh-ed25519-cert-v01@openssh.com
+              tester@127.0.0.1 id -un"
+          register: _ssh_certificate_login
+          changed_when: false
+          failed_when: _ssh_certificate_login.rc != 0 or _ssh_certificate_login.stdout != 'tester'
+
+        # Allow the plain key fallback so an untrusted certificate reaches the host trust check.
+        - name: Reject the host certificate without its trusted authority
+          become: true
+          become_user: tester
+          ansible.builtin.command:
+            cmd: "{{ molecule_ssh_client | replace('StrictHostKeyChecking=no', 'StrictHostKeyChecking=yes') }} -p 2222
+              -o HostKeyAlgorithms=ssh-ed25519-cert-v01@openssh.com,ssh-ed25519 -o GlobalKnownHostsFile=/dev/null tester@127.0.0.1
+              true"
+          register: _ssh_untrusted_certificate
+          changed_when: false
+          failed_when: "_ssh_untrusted_certificate.rc != 255 or 'Host key verification failed' not in _ssh_untrusted_certificate.stderr"
+
+        - name: Migrate to exclusive home-directory keys without crypto hardening
+          ansible.builtin.include_role:
+            name: oszi.general.ssh
+          vars:
+            ssh_manage_packages: false
+            ssh_harden_crypto: false
+            ssh_authorized_keys_immutable: false
+            ssh_allow_groups: [root, tester]
+
+        - name: Read the server configuration without crypto hardening
+          ansible.builtin.slurp:
+            src: /etc/ssh/sshd_config
+          register: _ssh_unhardened_server
+
+        - name: Assert crypto directives and immutable-key paths are omitted
+          vars:
+            _ssh_content: "{{ _ssh_unhardened_server.content | b64decode }}"
+          ansible.builtin.assert:
+            that:
+              - >-
+                _ssh_content is not search('(?m)^(Ciphers|MACs|KexAlgorithms|HostKeyAlgorithms|RequiredRSASize|AuthorizedKeysFile)[ ]')
+              - "'AllowGroups root tester' in _ssh_content"
+
+        - name: Authenticate using the exclusive home-directory key
+          become: true
+          become_user: tester
+          ansible.builtin.command:
+            cmd: "{{ molecule_ssh_client }} -p 2222 tester@127.0.0.1 id -un"
+          register: _ssh_home_login
+          changed_when: false
+          failed_when: _ssh_home_login.rc != 0 or _ssh_home_login.stdout != 'tester'
+
+        # intruder has a valid home-directory key and is in AllowUsers, but its group is excluded.
+        - name: Reject a user excluded by AllowGroups
+          become: true
+          become_user: tester
+          ansible.builtin.command:
+            cmd: "{{ molecule_ssh_client }} -p 2222 intruder@127.0.0.1 true"
+          register: _ssh_group_rejection
+          changed_when: false
+          failed_when: "_ssh_group_rejection.rc != 255 or 'Permission denied' not in _ssh_group_rejection.stderr"
+
+        - name: Add a replacement key without removing the existing home-directory key
+          ansible.builtin.include_role:
+            name: oszi.general.ssh
+          vars:
+            ssh_manage_packages: false
+            ssh_authorized_keys_immutable: false
+            ssh_authorized_keys_exclusive: false
+            ssh_authorized_keys:
+              root: "{{ molecule_ssh_public_key }}"
+              tester: "{{ _ssh_transition_public_keys.results[1].content | b64decode }}"
+
+        # The client runs as root to read the replacement private key; the remote user is tester.
+        - name: Authenticate both the retained and replacement keys
+          ansible.builtin.command:
+            cmd: "{{ molecule_ssh_client | replace('/home/tester/.ssh/id_ed25519', item) }} -p 2222 tester@127.0.0.1
+              id -un"
+          loop:
+            - /home/tester/.ssh/id_ed25519
+            - /root/molecule_replacement
+          register: _ssh_merged_login
+          changed_when: false
+          failed_when: _ssh_merged_login.rc != 0 or _ssh_merged_login.stdout != 'tester'
+
+        - name: Restore immutable keys and hardened configuration
+          ansible.builtin.include_role:
+            name: oszi.general.ssh
+          vars:
+            ssh_manage_packages: false
+
+        - name: Reject the replacement key after exclusive restoration
+          ansible.builtin.command:
+            cmd: "{{ molecule_ssh_client | replace('/home/tester/.ssh/id_ed25519', '/root/molecule_replacement') }}
+              -p 2222 tester@127.0.0.1 true"
+          register: _ssh_removed_key
+          changed_when: false
+          failed_when: "_ssh_removed_key.rc != 255 or 'Permission denied' not in _ssh_removed_key.stderr"
+
+        - name: Record configuration before unmanaged service transitions
+          ansible.builtin.stat:
+            path: /etc/ssh/sshd_config
+            checksum_algorithm: sha256
+          register: _ssh_preserved_config
+
+        - name: Disable the server without managing packages or configuration
+          ansible.builtin.include_role:
+            name: oszi.general.ssh
+          vars:
+            ssh_server_disabled: true
+            ssh_manage_packages: false
+            ssh_server_config_overridable: false
+            ssh_authorized_keys_enabled: false
+
+        - name: Gather the remaining packages
+          ansible.builtin.package_facts:
+            manager: auto
+
+        - name: Read stopped service and socket state
+          ansible.builtin.command: # noqa: command-instead-of-module
+            argv: [systemctl, show, --property=ActiveState, --property=UnitFileState, "{{ item }}"]
+          loop:
+            - "{{ molecule_ssh_service }}.service"
+            - "{{ molecule_ssh_service }}.socket"
+          register: _ssh_stopped_units
+          changed_when: false
+
+        - name: Assert the installed server and socket are stopped and disabled
+          ansible.builtin.assert:
+            that:
+              - "'openssh-server' in ansible_facts.packages"
+              - "'ActiveState=inactive' in item.stdout_lines"
+              - "'UnitFileState=disabled' in item.stdout_lines"
+          loop: "{{ _ssh_stopped_units.results }}"
+          loop_control:
+            label: "{{ item.item }}"
+
+        - name: Verify that disabling the server removes its listener
+          ansible.builtin.command:
+            argv: [ss, -H, -ltn, "sport = :2222"]
+          register: _ssh_stopped_listener
+          changed_when: false
+          failed_when: _ssh_stopped_listener.rc != 0 or _ssh_stopped_listener.stdout != ''
+
+        - name: Enable the server while preserving its existing configuration
+          ansible.builtin.include_role:
+            name: oszi.general.ssh
+          vars:
+            ssh_server_disabled: false
+            ssh_manage_packages: false
+            ssh_server_config_overridable: false
+            ssh_authorized_keys_enabled: false
+            ssh_server_config_extra: "ThisWouldBeInvalid yes\n"
+
+        - name: Read the preserved server configuration
+          ansible.builtin.stat:
+            path: /etc/ssh/sshd_config
+            checksum_algorithm: sha256
+          register: _ssh_restarted_config
+
+        - name: Assert service management preserved the configuration
+          ansible.builtin.assert:
+            that: _ssh_restarted_config.stat.checksum == _ssh_preserved_config.stat.checksum
+
+        - name: Authenticate through the restarted server
+          become: true
+          become_user: tester
+          ansible.builtin.command:
+            cmd: "{{ molecule_ssh_client }} -p 2222 tester@127.0.0.1 id -un"
+          register: _ssh_restarted_login
+          changed_when: false
+          failed_when: _ssh_restarted_login.rc != 0 or _ssh_restarted_login.stdout != 'tester'
+      always:
+        - name: Restore the converged SSH configuration
+          ansible.builtin.include_role:
+            name: oszi.general.ssh
+          vars:
+            ssh_manage_packages: false

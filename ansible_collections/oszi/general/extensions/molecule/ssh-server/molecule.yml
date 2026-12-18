@@ -1,17 +1,5 @@
 ---
-# Molecule scenario for oszi.general.ssh with the server enabled; shared settings come from ../config.yml.
-# prepare.yml generates a throwaway client key for tester inside each container and seeds stale authorized_keys
-# files with it; converge.yml reads the public key into molecule_ssh_public_key. Where ssh supports it (Fedora),
-# an ML-DSA client key is generated too and reaches ssh_authorized_keys through molecule_ssh_public_key_mldsa: the
-# exclusive files are written verbatim, so the key type unknown to ansible.posix.authorized_key authenticates.
-# The private keys never leave the container. ansible_port is ignored by the podman connection but reaches the
-# role through oszi.utils.bootstrap, so sshd must end up on port 2222 despite the distributions' socket units.
-# The role default host keys are extended with RSA 4096: Ed25519 and ECDSA P-384 everywhere, plus the hybrid
-# post-quantum ML-DSA host key wherever supported by ssh -Q. Every offered host key algorithm has a certificate variant;
-# sshd never offers it without a HostCertificate, so ssh-keyscan sees the plain keys only.
-# The role also writes the client drop-in, so the logins below run with the hardened client crypto unless a
-# command line option overrides it; the ssh scenario verifies the client configuration itself.
-# Group_vars replace lists as a whole, so the host key dependent checks are built from _common and _distro parts.
+# SSH integration scenario; shared lifecycle and platforms come from ../config.yml.
 provisioner:
   inventory:
     group_vars:
@@ -20,156 +8,183 @@ provisioner:
         users_list:
           - name: tester
             shell: /bin/bash
-          # In AllowUsers with the client key in ~/.ssh/authorized_keys, but not in ssh_authorized_keys:
-          # rejected because AuthorizedKeysFile no longer points at the home directory.
           - name: intruder
             shell: /bin/bash
-          # In ssh_authorized_keys but not in AllowUsers: rejected by AllowUsers alone.
           - name: outsider
             shell: /bin/bash
         ssh_server_disabled: false
-        # converge.yml loads the defaults so RSA coverage also exercises an explicit host key override.
         ssh_host_keys: "{{ molecule_ssh_role_defaults.ssh_host_keys + ['/etc/ssh/ssh_host_rsa_4096_key'] }}"
-        # ansible_user (root) must be in the keys and in AllowUsers.
         ssh_authorized_keys:
           root: "{{ molecule_ssh_public_key }}"
-          tester: "{{ [molecule_ssh_public_key, molecule_ssh_public_key_mldsa] | select | join('\n') }}"
+          tester: |-
+            {{ molecule_ssh_public_key }}
+            {{ molecule_ssh_public_key_mldsa }}
           outsider: "{{ molecule_ssh_public_key }}"
-        ssh_allow_users: [root, tester, intruder]
-        # ssh keeps the first -p it sees, so the port is appended per command.
-        molecule_ssh_client: "ssh -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null
-          -o LogLevel=ERROR -i /home/tester/.ssh/id_ed25519"
-        molecule_verify_paths: "{{ molecule_verify_paths_common + molecule_verify_paths_distro }}"
+        ssh_allow_users:
+          - root
+          - tester
+          - intruder
+        molecule_ssh_expected_allow_users: "{{ ssh_allow_users }}"
+        molecule_ssh_expected_host_keys: "{{ ['/etc/ssh/ssh_host_ed25519_key', '/etc/ssh/ssh_host_ecdsa_384_key',
+          '/etc/ssh/ssh_host_rsa_4096_key'] + molecule_ssh_mldsa_host_keys }}"
+        # Negotiation-failure assertions require diagnostics logged at INFO.
+        molecule_ssh_client: ssh -F /etc/ssh/ssh_config -o BatchMode=yes -o IdentitiesOnly=yes -o
+          IdentityAgent=none -o ControlMaster=no -o ControlPath=none -o ConnectTimeout=5 -o
+          StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=INFO -i
+          /home/tester/.ssh/id_ed25519
+        molecule_verify_paths: "{{ molecule_verify_paths_common + molecule_ssh_mldsa_paths }}"
         molecule_verify_paths_common:
-          - {path: /etc/ssh/sshd_config, mode: "0600", owner: root, group: root}
-          - {path: /etc/ssh/ssh_host_ed25519_key, mode: "0600", owner: root}
-          - {path: /etc/ssh/ssh_host_ed25519_key.pub, mode: "0644", owner: root}
-          - {path: /etc/ssh/ssh_host_ecdsa_384_key, mode: "0600", owner: root}
-          - {path: /etc/ssh/ssh_host_ecdsa_384_key.pub, mode: "0644", owner: root}
-          - {path: /etc/ssh/ssh_host_rsa_4096_key, mode: "0600", owner: root}
-          - {path: /etc/ssh/ssh_host_rsa_4096_key.pub, mode: "0644", owner: root}
-          # Seeded 0755 by prepare.yml; the role tightens it.
-          - {path: /etc/ssh/authorized_keys.d, state: directory, mode: "0711", owner: root, group: root}
-          # Root-owned, readable by the user's group, since sshd reads the file as the user.
-          - {path: /etc/ssh/authorized_keys.d/root, mode: "0640", owner: root, group: root}
-          - {path: /etc/ssh/authorized_keys.d/tester, mode: "0640", owner: root, group: tester}
-          - {path: /etc/ssh/authorized_keys.d/outsider, mode: "0640", owner: root, group: outsider}
-          # The stale file seeded by prepare.yml is removed by the exclusive clean-up.
-          - {path: /etc/ssh/authorized_keys.d/intruder, state: absent}
-          # The home-dir relative files of managed users, seeded by prepare.yml, are removed.
-          - {path: /home/tester/.ssh/authorized_keys, state: absent}
-          - {path: /root/.ssh/authorized_keys, state: absent}
-          # The unmanaged user's own file is left alone.
-          - {path: /home/intruder/.ssh/authorized_keys, mode: "0600", owner: intruder, group: intruder}
-        molecule_verify_commands: "{{ molecule_verify_commands_common + molecule_verify_commands_distro }}"
+          - path: /etc/ssh/sshd_config
+            mode: "0600"
+            owner: root
+            group: root
+          - path: /etc/ssh/ssh_host_ed25519_key
+            mode: "0600"
+            owner: root
+          - path: /etc/ssh/ssh_host_ed25519_key.pub
+            mode: "0644"
+            owner: root
+          - path: /etc/ssh/ssh_host_ecdsa_384_key
+            mode: "0600"
+            owner: root
+          - path: /etc/ssh/ssh_host_ecdsa_384_key.pub
+            mode: "0644"
+            owner: root
+          - path: /etc/ssh/ssh_host_rsa_4096_key
+            mode: "0600"
+            owner: root
+          - path: /etc/ssh/ssh_host_rsa_4096_key.pub
+            mode: "0644"
+            owner: root
+          - path: /etc/ssh/authorized_keys.d
+            state: directory
+            mode: "0711"
+            owner: root
+            group: root
+          - path: /etc/ssh/authorized_keys.d/root
+            mode: "0640"
+            owner: root
+            group: root
+          - path: /etc/ssh/authorized_keys.d/tester
+            mode: "0640"
+            owner: root
+            group: tester
+          - path: /etc/ssh/authorized_keys.d/outsider
+            mode: "0640"
+            owner: root
+            group: outsider
+          - path: /etc/ssh/authorized_keys.d/intruder
+            state: absent
+          - path: /home/tester/.ssh/authorized_keys
+            state: absent
+          - path: /root/.ssh/authorized_keys
+            state: absent
+          - path: /home/intruder/.ssh/authorized_keys
+            mode: "0600"
+            owner: intruder
+            group: intruder
+        molecule_verify_commands: "{{ molecule_verify_commands_common + molecule_verify_commands_optional }}"
         molecule_verify_commands_common:
-          - cmd: "grep -c '^HostKey ' /etc/ssh/sshd_config"
-            stdout: "{{ (3 + molecule_ssh_mldsa_key_types | length) | string }}"
-          # Every default host key and the explicit RSA key are offered, including newly supported ML-DSA types.
-          - cmd: "ssh-keyscan -p 2222 -t {{ (['ed25519', 'rsa', 'ecdsa'] + molecule_ssh_mldsa_key_types) | join(',') | quote }}
-              127.0.0.1 2>/dev/null | grep -v '^#' | cut -d ' ' -f 2 | sort -u | paste -sd ,"
-            stdout: "{{ (['ssh-ed25519', 'ecdsa-sha2-nistp384', 'ssh-rsa'] + molecule_ssh_mldsa_key_types
-              | map('regex_replace', '^', 'ssh-') | list) | sort | join(',') }}"
-          - cmd: "sshd -T | grep -Fxi 'kexalgorithms {{ molecule_ssh_kex_algos }}'"
-          - cmd: "sshd -T | grep -Fxi 'pubkeyacceptedalgorithms {{ molecule_ssh_pubkey_algos }}'"
-          - cmd: "sshd -T | grep -Fxi 'casignaturealgorithms {{ molecule_ssh_ca_algos }}'"
-          - cmd: "sshd -T | grep -Fxi 'hostkeyalgorithms {{ molecule_ssh_server_host_key_algos }}'"
-          - {cmd: "sshd -t"}
-          - {cmd: "grep -Fx 'AuthorizedKeysFile /etc/ssh/authorized_keys.d/%u' /etc/ssh/sshd_config"}
-          - {cmd: "grep -Fx 'AllowUsers root tester intruder' /etc/ssh/sshd_config"}
-          - {cmd: "grep -Fx 'HostKey /etc/ssh/ssh_host_ed25519_key' /etc/ssh/sshd_config"}
-          - {cmd: "grep -Fx 'HostKey /etc/ssh/ssh_host_ecdsa_384_key' /etc/ssh/sshd_config"}
-          - {cmd: "grep -Fx 'HostKey /etc/ssh/ssh_host_rsa_4096_key' /etc/ssh/sshd_config"}
-          # The ECDSA and RSA keys are generated with the bits from their filenames.
-          - {cmd: "ssh-keygen -lf /etc/ssh/ssh_host_ecdsa_384_key.pub | cut -d ' ' -f 1", stdout: "384"}
-          - {cmd: "ssh-keygen -lf /etc/ssh/ssh_host_rsa_4096_key.pub | cut -d ' ' -f 1", stdout: "4096"}
-          # The bogus extra line seeded by prepare.yml is gone, only the configured keys remain.
-          - {cmd: "grep -c '^ssh-ed25519 ' /etc/ssh/authorized_keys.d/tester", stdout: "1"}
-          # Effective configuration as sshd -T reports it; keyword case differs between OpenSSH 10.0 and 10.5.
-          - {cmd: "sshd -T | grep -Fxi 'port 2222'"}
-          - {cmd: "sshd -T | grep -Fxi 'authenticationmethods publickey'"}
-          - {cmd: "sshd -T | grep -Fxi 'loglevel VERBOSE'"}
-          - {cmd: "sshd -T | grep -Fxi 'authorizedkeysfile /etc/ssh/authorized_keys.d/%u'"}
-          - {cmd: "sshd -T | grep -Fxi 'requiredrsasize 3072'"}
-          - {cmd: "sshd -T | grep -Fxi 'ciphers chacha20-poly1305@openssh.com,aes256-gcm@openssh.com'"}
-          - {cmd: "sshd -T | grep -Fxi 'macs hmac-sha2-512-etm@openssh.com,hmac-sha2-256-etm@openssh.com'"}
-          # Real logins through the running server with the generated client key.
-          - {cmd: "{{ molecule_ssh_client }} -p 2222 tester@127.0.0.1 id -un", user: tester, stdout: "tester"}
-          - {cmd: "{{ molecule_ssh_client }} -p 2222 root@127.0.0.1 id -un", user: tester, stdout: "root"}
-          # Nothing listens on the default port: the socket unit did not keep it.
-          - {cmd: "! {{ molecule_ssh_client }} -p 22 tester@127.0.0.1 true", user: tester}
-          # Rejected by AllowUsers alone: outsider has a managed key file.
-          - {cmd: "! {{ molecule_ssh_client }} -p 2222 outsider@127.0.0.1 true", user: tester}
-          # Rejected by AuthorizedKeysFile alone: intruder is allowed but its home-dir file is not consulted.
-          - {cmd: "! {{ molecule_ssh_client }} -p 2222 intruder@127.0.0.1 true", user: tester}
-          # A key exchange outside the hardened list is refused.
-          - cmd: "! {{ molecule_ssh_client }} -p 2222 -o KexAlgorithms=diffie-hellman-group14-sha256
-              tester@127.0.0.1 true"
+          - cmd: ssh-keyscan -p 2222 -t {{ (['ed25519', 'rsa', 'ecdsa'] + molecule_ssh_mldsa_key_types) | join(',')
+              | quote }} 127.0.0.1 2>/dev/null | grep -v '^#' | cut -d ' ' -f 2 | sort -u | paste -sd ,
+            stdout: "{{ (['ssh-ed25519', 'ecdsa-sha2-nistp384', 'ssh-rsa'] + molecule_ssh_mldsa_key_types | map('regex_replace',
+              '^', 'ssh-') | list) | sort | join(',') }}"
+          - cmd: sshd -t
+          - cmd: ssh-keygen -lf /etc/ssh/ssh_host_ecdsa_384_key.pub | cut -d ' ' -f 1
+            stdout: "384"
+          - cmd: ssh-keygen -lf /etc/ssh/ssh_host_rsa_4096_key.pub | cut -d ' ' -f 1
+            stdout: "4096"
+          - cmd: grep -c '^ssh-ed25519 ' /etc/ssh/authorized_keys.d/tester
+            stdout: "1"
+          - cmd: "{{ molecule_ssh_client }} -p 2222 tester@127.0.0.1 id -un"
             user: tester
-          - cmd: "! {{ molecule_ssh_client }} -p 2222 -o KexAlgorithms=curve25519-sha256 tester@127.0.0.1 true"
+            stdout: tester
+          - cmd: "{{ molecule_ssh_client }} -p 2222 root@127.0.0.1 id -un"
             user: tester
-          - cmd: "! {{ molecule_ssh_client }} -p 2222 -o KexAlgorithms=ecdh-sha2-nistp256 tester@127.0.0.1 true"
+            stdout: root
+          - cmd: "{{ molecule_ssh_client }} -p 2222 outsider@127.0.0.1 true"
             user: tester
-          # The classical fallbacks for clients without post-quantum key exchange.
+            rc: 255
+            stderr_contains: Permission denied
+          - cmd: "{{ molecule_ssh_client }} -p 2222 intruder@127.0.0.1 true"
+            user: tester
+            rc: 255
+            stderr_contains: Permission denied
+          - cmd: "{{ molecule_ssh_client }} -p 2222 -o KexAlgorithms=diffie-hellman-group14-sha256 tester@127.0.0.1 true"
+            user: tester
+            rc: 255
+            stderr_contains: no matching key exchange method found
+          - cmd: "{{ molecule_ssh_client }} -p 2222 -o KexAlgorithms=curve25519-sha256 tester@127.0.0.1 true"
+            user: tester
+            rc: 255
+            stderr_contains: no matching key exchange method found
+          - cmd: "{{ molecule_ssh_client }} -p 2222 -o KexAlgorithms=ecdh-sha2-nistp256 tester@127.0.0.1 true"
+            user: tester
+            rc: 255
+            stderr_contains: no matching key exchange method found
           - cmd: "{{ molecule_ssh_client }} -p 2222 -o KexAlgorithms=ecdh-sha2-nistp384 tester@127.0.0.1 id -un"
             user: tester
-            stdout: "tester"
+            stdout: tester
           - cmd: "{{ molecule_ssh_client }} -p 2222 -o KexAlgorithms=ecdh-sha2-nistp521 tester@127.0.0.1 id -un"
             user: tester
-            stdout: "tester"
-          - cmd: "{{ molecule_ssh_client }} -p 2222 -o KexAlgorithms=diffie-hellman-group16-sha512 tester@127.0.0.1 id -un"
+            stdout: tester
+          - cmd: "{{ molecule_ssh_client }} -p 2222 -o KexAlgorithms=diffie-hellman-group16-sha512 tester@127.0.0.1 id
+              -un"
             user: tester
-            stdout: "tester"
-          # Every classical host key authenticates the server; RSA accepts SHA-256 and SHA-512.
+            stdout: tester
           - cmd: "{{ molecule_ssh_client }} -p 2222 -o HostKeyAlgorithms=ssh-ed25519 tester@127.0.0.1 id -un"
             user: tester
-            stdout: "tester"
+            stdout: tester
           - cmd: "{{ molecule_ssh_client }} -p 2222 -o HostKeyAlgorithms=ecdsa-sha2-nistp384 tester@127.0.0.1 id -un"
             user: tester
-            stdout: "tester"
+            stdout: tester
           - cmd: "{{ molecule_ssh_client }} -p 2222 -o HostKeyAlgorithms=rsa-sha2-512 tester@127.0.0.1 id -un"
             user: tester
-            stdout: "tester"
+            stdout: tester
           - cmd: "{{ molecule_ssh_client }} -p 2222 -o HostKeyAlgorithms=rsa-sha2-256 tester@127.0.0.1 id -un"
             user: tester
-            stdout: "tester"
-          # The certificate algorithm is listed, but there is no HostCertificate to offer.
-          - cmd: "! {{ molecule_ssh_client }} -p 2222 -o HostKeyAlgorithms=ssh-ed25519-cert-v01@openssh.com
-              tester@127.0.0.1 true"
+            stdout: tester
+          - cmd: "{{ molecule_ssh_client }} -p 2222 -o HostKeyAlgorithms=ssh-ed25519-cert-v01@openssh.com tester@127.0.0.1
+              true"
             user: tester
-      redhat:
-        # ssh-keygen for the client key in prepare; the role installs the clients too.
-        molecule_prepare_packages: [openssh-clients]
-        molecule_verify_units:
-          - {name: sshd.service, active: active, enabled: enabled}
-          - {name: sshd.socket, active: inactive, enabled: disabled}
-      fedora:
-        molecule_verify_paths_distro:
-          - {path: /etc/ssh/ssh_host_mldsa44_ed25519_key, mode: "0600", owner: root}
-          - {path: /etc/ssh/ssh_host_mldsa44_ed25519_key.pub, mode: "0644", owner: root}
-        molecule_verify_commands_distro:
-          - {cmd: "grep -Fx 'HostKey /etc/ssh/ssh_host_mldsa44_ed25519_key' /etc/ssh/sshd_config"}
-          # The generated key is of the ML-DSA type, not an Ed25519 key under the ML-DSA filename.
-          - {cmd: "cut -d ' ' -f 1 /etc/ssh/ssh_host_mldsa44_ed25519_key.pub", stdout: "ssh-mldsa44-ed25519"}
-          # Fedora's crypto-policies lack ssh-mldsa44-ed25519 in the client PubkeyAcceptedAlgorithms, which also limits
-          # the proposed HostKeyAlgorithms on Fedora; the client drop-in of the role takes precedence.
+            rc: 255
+            stderr_contains: no matching host key type found
+          - cmd: grep -cvE '^[[:space:]]*(#|$$)' /etc/ssh/authorized_keys.d/tester
+            stdout: "{{ (1 + ('mldsa44-ed25519' in molecule_ssh_mldsa_key_types) | int) | string }}"
+          - cmd: ss -H -ltn 'sport = :22'
+            stdout: ""
+        molecule_ssh_server: true
+        molecule_verify_commands_optional: "{{ molecule_ssh_mldsa_commands if 'mldsa44-ed25519' in molecule_ssh_mldsa_key_types
+          else [] }}"
+        molecule_ssh_mldsa_commands:
           - cmd: "{{ molecule_ssh_client }} -p 2222 -o HostKeyAlgorithms=ssh-mldsa44-ed25519 tester@127.0.0.1 id -un"
             user: tester
-            stdout: "tester"
-          # The ML-DSA user key is written verbatim and authenticates; the algorithm restriction skips the
-          # Ed25519 identity of molecule_ssh_client.
-          - {cmd: "wc -l < /etc/ssh/authorized_keys.d/tester", stdout: "2"}
-          - {cmd: "grep -c '^ssh-mldsa44-ed25519 ' /etc/ssh/authorized_keys.d/tester", stdout: "1"}
-          - cmd: "{{ molecule_ssh_client }} -p 2222 -o PubkeyAcceptedAlgorithms=ssh-mldsa44-ed25519
-              -i /home/tester/.ssh/id_mldsa44_ed25519 tester@127.0.0.1 id -un"
+            stdout: tester
+          - cmd: "{{ molecule_ssh_client }} -p 2222 -o PubkeyAcceptedAlgorithms=ssh-mldsa44-ed25519 -i /home/tester/.ssh/id_mldsa44_ed25519
+              tester@127.0.0.1 id -un"
             user: tester
-            stdout: "tester"
-      debian:
-        molecule_prepare_packages: [openssh-client]
+            stdout: tester
+      redhat:
+        molecule_ssh_service: sshd
+        molecule_prepare_packages:
+          - openssh-clients
+          - iproute
         molecule_verify_units:
-          - {name: ssh.service, active: active, enabled: enabled}
-          - {name: ssh.socket, active: inactive, enabled: disabled}
-        molecule_verify_paths_distro: []
-        molecule_verify_commands_distro:
-          # No ML-DSA client key without ssh support: the Ed25519 key is the only line.
-          - {cmd: "wc -l < /etc/ssh/authorized_keys.d/tester", stdout: "1"}
+          - name: sshd.service
+            active: active
+            enabled: enabled
+          - name: sshd.socket
+            active: inactive
+            enabled: disabled
+      debian:
+        molecule_ssh_service: ssh
+        molecule_prepare_packages:
+          - openssh-client
+          - iproute2
+        molecule_verify_units:
+          - name: ssh.service
+            active: active
+            enabled: enabled
+          - name: ssh.socket
+            active: inactive
+            enabled: disabled

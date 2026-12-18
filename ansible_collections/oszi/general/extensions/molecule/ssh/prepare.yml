@@ -2,7 +2,7 @@
 - name: Import the shared prepare playbook
   ansible.builtin.import_playbook: oszi.utils.molecule.prepare
 
-- name: Generate a host key for the uninstall path and throwaway keys for the assertions
+- name: Prepare stale SSH state for removal and permission checks
   hosts: all
   become: true
   gather_facts: false
@@ -15,17 +15,16 @@
         group: tester
         mode: "0755"
 
-    # Fedora generates host keys when sshd starts, the Debian family at package installation.
     - name: Ensure an Ed25519 host key exists
       ansible.builtin.command:
-        cmd: "ssh-keygen -q -t ed25519 -N '' -f /etc/ssh/ssh_host_ed25519_key"
-        creates: "/etc/ssh/ssh_host_ed25519_key"
+        cmd: ssh-keygen -q -t ed25519 -N '' -f /etc/ssh/ssh_host_ed25519_key
+        creates: /etc/ssh/ssh_host_ed25519_key
       no_log: true
 
-    # verify.yml feeds the public halves to the hardened crypto assertion, which the line check precedes.
-    - name: Generate throwaway ECDSA keys
-      ansible.builtin.command:
-        cmd: "ssh-keygen -q -t ecdsa -b {{ item }} -N '' -C throwaway -f /root/molecule_ecdsa{{ item }}"
-        creates: "/root/molecule_ecdsa{{ item }}"
-      loop: [256, 384]
-      no_log: true
+    - name: Record the preserved host key fingerprint
+      ansible.builtin.shell:
+        cmd: |
+          set -euo pipefail
+          ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub > /root/molecule_host_key_fingerprint
+        executable: /bin/bash
+        creates: /root/molecule_host_key_fingerprint
