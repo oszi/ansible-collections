@@ -143,28 +143,35 @@ set a different `MOLECULE_BUILD_IMAGE_PREFIX` to prevent that.
 ### Shared playbooks (oszi.utils.molecule)
 
 * **build**: Builds the platform images on the controller; see Images above.
-* **prepare**: Waits for `systemctl is-system-running` to report `running`
-  (`molecule_prepare_systemd_wait: false` skips it), imports `oszi.utils.bootstrap`, creates every user
-  in `users_list`, the variable the `users`, `shell`, `dotfiles` and `gnome_users` roles consume, installs
-  `molecule_prepare_packages` (test tools, or the packages a rootless role would manage as root) and seeds
-  `molecule_prepare_seed_files` (`path`, optional `content`, `mode`, `owner`, `group`; `.repo` files get a
-  disabled stub). `molecule_prepare_seed_verify_absent: true` also seeds every `molecule_verify_paths` entry
-  with `state: absent`, so an uninstall path has work to do instead of passing on a pristine image.
-* **converge**: Imports `oszi.utils.bootstrap`, includes `molecule_converge_roles` (list of `{name, tasks_from}`),
-  by default the role named like the scenario up to the first dash in the collection molecule runs from.
-  `molecule_become_user` (default `root`) runs the play as another user for rootless scenarios.
-* **verify**: Asserts `molecule_verify_paths` (`path`, `state: file|directory|link|absent`, `mode`, `owner`, `group`,
-  link `src` as the literal link target, `checksum` as sha256 with or without the `sha256:` prefix, exact
-  `content`, `lines` that must each occur), `molecule_verify_commands` (`cmd` in bash with `set -euo pipefail`,
-  `user`, exact `stdout` or `stdout_contains`; `! cmd` asserts failure), `molecule_verify_units` (`name`,
-  `load` default `loaded` since `systemctl show` reports unknown units as `not-found` with exit code 0,
-  `active`, `enabled` as `systemctl show` values) and `molecule_verify_packages` (`present`, `absent`).
-  `molecule_verify_role_defaults_file` loads a role's defaults as `molecule_role_defaults`, so expected values
-  such as key checksums are read from the role rather than duplicated; defaults templating sibling defaults
-  or facts render against the play, so they need those names defined there (facts via a preceding play).
-  `molecule_verify_role_vars` (`role`, `tasks_from`, `user`, `that`) includes a role publicly as the given user
-  in a play of its own and asserts expressions over its variables, e.g. defaults derived from the effective user or
-  exported facts. Paths are stat'ed without following links: a symlinked directory is a `link`, not a `directory`.
+* **prepare**: Waits for `systemctl is-system-running` to report `running`, imports `oszi.utils.bootstrap`,
+  creates the users, installs test tools and seeds stale state.
+  * `molecule_prepare_systemd_wait: false` skips the systemd wait.
+  * `users_list` creates every user; the variable the `users`, `shell`, `dotfiles` and `gnome_users` roles consume.
+  * `molecule_prepare_packages` installs test tools, or the packages a rootless role would manage as root.
+  * `molecule_prepare_seed_files` seeds files (`path`, optional `content`, `mode`, `owner`, `group`);
+    `.repo` files get a disabled stub.
+  * `molecule_prepare_seed_verify_absent: true` also seeds every `molecule_verify_paths` entry with `state: absent`,
+    so an uninstall path has work to do instead of passing on a pristine image.
+* **converge**: Imports `oszi.utils.bootstrap`, then includes the roles.
+  * `molecule_converge_roles` is a list of `{name, tasks_from}`; the default is the role named like the scenario
+    up to the first dash, in the collection molecule runs from.
+  * `molecule_become_user` (default `root`) runs the play as another user for rootless scenarios.
+* **verify**: Asserts the `molecule_verify_*` variables, all optional. Paths are stat'ed without following links:
+  a symlinked directory is a `link`, not a `directory`.
+  * `molecule_verify_paths`: `path`, `state: file|directory|link|absent` (default `file`), `mode`, `owner`, `group`,
+    link `src` as the literal target, `checksum` as sha256 with or without the `sha256:` prefix, exact `content`,
+    `lines` that must each occur.
+  * `molecule_verify_commands`: `cmd` in bash with `set -euo pipefail`, `user`, expected `rc` (default 0),
+    exact `stdout`, `stdout_contains`, `stderr_contains`; `! cmd` asserts a failure without an expected `rc`.
+  * `molecule_verify_units`: `name`, `load` (default `loaded`, since `systemctl show` reports unknown units as
+    `not-found` with exit code 0), `active`, `enabled` as `systemctl show` values.
+  * `molecule_verify_packages`: `present` and `absent` lists.
+  * `molecule_verify_role_defaults_file` loads a role's defaults as `molecule_role_defaults`, so expected values such
+    as key checksums are read from the role rather than duplicated. Defaults templating sibling defaults or facts
+    render against the play, so those names must be defined there (facts via a preceding play).
+  * `molecule_verify_role_vars` (`role`, `tasks_from`, `user`, `that`) includes a role publicly as the given user in
+    a play of its own and asserts expressions over its variables, e.g. defaults derived from the effective user
+    or exported facts.
 
 ### Scenarios
 
@@ -228,8 +235,7 @@ toolbox containers (the scripts run against argument-printing stubs).
 * `apt remove` keeps conffiles, so a package-removal assertion cannot expect every file of a dpkg package gone.
 * Expected values that live in the role (checksums, URLs, versions) come from `molecule_verify_role_defaults_file`
   rather than copies in the scenario.
-* `update` entrypoints and `state: latest` belong in a variant whose `scenario.test_sequence` omits
-  idempotence.
+* `update` entrypoints and `state: latest` belong in a variant whose `scenario.test_sequence` omits idempotence.
 * Scenarios needing network beyond the distribution mirrors say so in the variant name (`-enabled`).
 * Group vars replace lists as a whole: a `debian` list does not extend the `all` list. Build per-distro
   lists from `_common` and `_distro` variables when needed.

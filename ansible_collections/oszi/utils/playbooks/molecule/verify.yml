@@ -84,13 +84,15 @@
         label: "{{ item.user | default('root') }}: {{ item.cmd }}"
       changed_when: false
       register: _molecule_verify_command_results
+      failed_when: _molecule_verify_command_results.rc != item.rc | default(0)
 
     - name: Assert the verified commands' output
       ansible.builtin.assert:
         that:
           - "item.item.stdout is not defined or item.stdout == item.item.stdout"
           - "item.item.stdout_contains is not defined or item.item.stdout_contains in item.stdout"
-        fail_msg: "{{ item.item }} output does not match: {{ item.stdout }}"
+          - "item.item.stderr_contains is not defined or item.item.stderr_contains in item.stderr"
+        fail_msg: "{{ item.item }} output does not match: stdout={{ item.stdout }}, stderr={{ item.stderr }}"
         quiet: true
       loop: "{{ _molecule_verify_command_results.results }}"
       loop_control:
