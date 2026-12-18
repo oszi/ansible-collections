@@ -211,6 +211,8 @@ toolbox containers (the scripts run against argument-printing stubs).
 
 * Name the scenario `{role}` or `{role}-{variant}`; use `molecule_converge_roles` for other roles or
   `tasks_from` entrypoints, and the production playbook in `converge.yml` when one exists.
+* Name task and variable helpers directly in a scenario directory `*.tasks.yml` and `*.vars.yml`, respectively,
+  so `.ansible-lint` recognizes their types instead of treating them as playbooks.
 * Put variables in `provisioner.inventory.group_vars`; set the cross-role variables the role expects.
 * Create users through `users_list`; escape dollar signs as `$$`.
 * Never commit key material: generate keys in the scenario `prepare.yml` and keep such tasks `no_log`.

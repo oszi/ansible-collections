@@ -8,9 +8,12 @@ supported_ansible_also:
   - "2.21.0"
   - "2.22.0"
 
-# Versioned sanity ignore files are symlinks, which ansible-lint skips; lint their target.
 kinds:
+  # Versioned sanity ignore files are symlinks, which ansible-lint skips; lint their target.
   - sanity-ignore-file: "**/tests/sanity/ignore.txt"
+  # Flat molecule helpers need explicit types to avoid playbook detection.
+  - tasks: "**/extensions/molecule/*/*.tasks.yml"
+  - vars: "**/extensions/molecule/*/*.vars.yml"
 
 skip_list:
   - "experimental"
