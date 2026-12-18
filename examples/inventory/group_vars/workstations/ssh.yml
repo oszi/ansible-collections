@@ -1,15 +1,40 @@
 ---
-ssh_allow_users: ["david"]
+# Embedded example keys are disposable public keys with no retained private keys; replace them before use.
+
+# The lockout assertions require ansible_user in ssh_authorized_keys and ssh_allow_users.
+ansible_user: david
+# sshd Port follows ansible_port through oszi.utils.bootstrap; firewalld and selinux follow the same ssh_port.
+# On first contact, bootstrap falls back to port 22 (bootstrap_ssh_port_fallback).
+ansible_port: 2222
+
+# Defaults to the users of ssh_authorized_keys when the keys are exclusive and immutable, otherwise unset.
+ssh_allow_users: ["david", "borgbackup@192.0.2.10"]
+# AllowGroups replaces the role default AllowUsers; the role does not check that ansible_user is a member.
+# ssh_allow_groups: ["ssh-users"]
 
 ssh_harden_crypto: true
+# Enable once all clients, the controller included, support ML-KEM and ML-DSA and have learned the ML-DSA host key.
 ssh_harden_crypto_post_quantum_required: false
 
 ssh_authorized_keys:
-  david: "{{ lookup('ansible.builtin.url', 'https://github.com/oszi.keys') }}"
+  david: |-
+    {{ lookup('ansible.builtin.url', 'https://github.com/oszi.keys', split_lines=false) }}
+    from="192.0.2.0/24",restrict,command="{{ ssh_sftp_subsystem }}" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIF6eg68azdQIHUos9gb76Ni7jXDkBhOLgSY/BD6eih4S sftp-only
+  borgbackup: >-
+    from="192.0.2.10",restrict,command="/usr/bin/borg serve --restrict-to-path /mnt/borgbackup"
+    ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILFcdMxfDhgidZAJrWDGiElZV03lNag3OhHiPvDin7MR borgbackup
 
+# Immutable: root-owned /etc/ssh/authorized_keys.d/%u replaces ~/.ssh/authorized_keys for every user;
+# unmanaged users lose SSH access. Hardened key types exclude P-256 and FIDO ecdsa-sk P-256.
 ssh_authorized_keys_exclusive: true
 ssh_authorized_keys_immutable: true
 
+# Shared host with self-managed keys: merged through ansible.posix.authorized_key, which rejects ML-DSA keys for now;
+# ssh_authorized_keys_exclusive: false
+# ssh_authorized_keys_immutable: false
+
+# The hardened crypto settings follow in a Host * block, and ssh keeps the first value of a keyword,
+# so the blocks below take precedence for their hosts.
 ssh_client_config_extra: |
   ServerAliveInterval 60
   ServerAliveCountMax 3
@@ -17,9 +42,39 @@ ssh_client_config_extra: |
   HashKnownHosts no
   UpdateHostKeys yes
 
-  Host *.example.com
-    # Workaround for large RSA or ML-DSA host keys with Ed25519 OpenPGP card client keys.
-    PubkeyAuthentication unbound
+  # Legacy host with a P-256 host key and a 2048-bit RSA key. The + form is relative to the OpenSSH defaults,
+  # which already include P-256, so this host accepts the default host key types.
+  Match host legacy.example.com
+    HostKeyAlgorithms +ecdsa-sha2-nistp256
+    RequiredRSASize 2048
 
+# Written verbatim to /etc/ssh/ssh_known_hosts; UpdateHostKeys never updates this file, rotate keys here.
+# Known key types are proposed first, and a host presenting another key type fails as a changed host key,
+# so a host pinned with its ML-DSA key alone enforces the post-quantum host key from the client side;
+# pinning its Ed25519 key too prefers Ed25519 again. Clients without ML-DSA (OpenSSH < 10.6) pin the
+# Ed25519 key instead. Certificates and their signatures must not be P-256.
 ssh_global_known_hosts: |
   github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
+  {% if 'mldsa44-ed25519' in ssh_mldsa_key_types | default([]) %}
+  [containerhost.example.com]:2222 ssh-mldsa44-ed25519 {{
+    'AAAAE3NzaC1tbGRzYTQ0LWVkMjU1MTkAAAVA//cuejvsrNiDd2zI2FfO05J8cqzd1FtXvXqenK+2XZBQ77n9gZ0NvgyFsyXNYYXW4sr01Gc1L0trRv6WIlKX'
+    ~ 'DkIz7dmYwSf80bDVvEt6+4W8qFeSIy9egn+zYpzJtFwk85pNeM6V+lwQ4M+cDN++fn/FJKd7ZaAiY+DoaNlBCVIXLUvzDAnkb9nKFoh7yZGv4hz5YnY9yZYr'
+    ~ 'N/+ix3pq1WrPRJUrSoWxXmmSQWbHmuljol6MGRyfm3tBMmdn6xneb0/ewMdFDgEt8w7exPoYKBtE8H8DANuts0OEtDEUAnt1g1RjeRKwBJCH3aGLA3efsrn3'
+    ~ '2sANXXcmOKKhAMfL3y0KHUQv3VjZibpix8TWUh246mg2rLLOBWYTMvvIcSlJWg+ZDZSzfYopIniY6SQfBM3ucFnYjIj80owJFJSReAVkiK3/CgwbxekScFEP'
+    ~ 'IZtNYO+YYdASV3cxEliD4Gphr8HJHd9KqI15lvXb1NlFT6XaC2H+WyllDfxLfC7Hn5h6HTVkWwTUTxaOfdPlVQXp+53TQ0JOEiHeFLOwTPk2U6pNOAHN2Mdi'
+    ~ 'yr0ReST7OFdEPExFysj6n7rPjTEvSwam6GIa9ko1xg4JkMAwwthPONd3XgUc11tbE+ZKJzbV+l4mcSq6zSlFUiSSLfqfd4+vgs0JAme3DZOioa25v7BMJQYj'
+    ~ 'bG2B0Gnq/+AV0ahISs2Z1O02A0c6dMkhZspLMK/GmjN2b0NPV/SmTO/bcbMH9bc1K22Q3gJvpPtzD0jN87r8rM4jTCUFIvLaPVpoueJbWMZR40A4IVJN9OlL'
+    ~ '6HeDnHbEkznWibHnc0/YoBfKjhUP7MvFV2fnnyx4PAWtIU/sV9sHE2vOFANIh/DGCL3OoTRXTPkZKPkq32woYMPR9JP90Z4MouBsRmxFSw5/c3jqMSyrO6c3'
+    ~ '7ule1UcmMCgMEYDqwWg80bW132ITfC39f1acH+1QxT8B5Y8oGta6VJj7JJDF5mhWWrIuZlhc9OsKyLahXPbhOjHRzIiuJr5M1IWxTixL6ed3nB6f/HgzaqnN'
+    ~ 'UFgvWJExBcfoy82040+veNTWBquc9oNjxe7pVEdvtJWiodBP5Nq/UB8FhbBngF7a/Ib+CA0MofsiikFNrBdqylUAdWDv2dYqtl1GwZi7/yoP3Z695jexCMTB'
+    ~ 'vPsp7QJp7LF1c1q0KSxiwb7rYulbaSbLVJr8Jfhuh5G5kKGfJe8BejuiYclKNtdVd+E/nhTIHmXSsO8kbAJniWqzEx8rtNUZ5U+Xg9ugWbRWtCgns6SwvNZu'
+    ~ 'BM+l9xsYqFALNsOVYPzXlIAFqLHQ98+WE9pnPvkGqQUpFL/GYM8Y0u1XSziPCpaDW3JvpuaMoZzxiBG22O27ZdvuVinrgtvm73IIZnBV6W7aHbRsNF70EI6c'
+    ~ 'pyIFDAnMOs9bxX+nbXGADFYSbDvWxGguEknAEoNSLB2EPUJsG7FF1vAf0r6m3VnipGjviPiy5jQRlIz8TVjQtYpe7HHTr8kukrt2zutRWl/WgGfv1g6Gl61s'
+    ~ 'B9seUa8ZuAKd+yn7+EWhFexfzGvNMX8VRgVXPma8zNToHWmmK5C2tF7ac/XKkzHNKLMU1SNtv5owSr1xWLVcsRKyYyAh0oxu0iLCFXRJG5QtTd7z9u/rwRTB'
+    ~ 'AkqqGt3nhMNW/4jmfBkptABhry4vmJCA2Fu1rsIIYJ8KxyIL6juzPhQo7NNKX2EXfZCy8ENGKcEotqg/inBEGNK5xVV1z6tKGRWJvsgu1kNUeywjFaNLD3YQ'
+    ~ 'ponShGeFdqz8+686KslM0Jym/8hv'
+  }}
+  {% else %}
+  [containerhost.example.com]:2222 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBv8rIfTZqfJbux+hM2IvaqQXMSjkspMBb+FaSja7RPF
+  {% endif %}
+  @cert-authority *.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGnsdQv6jpTBzq/pbKf+atsRqgTLcgnWx6+rOHu/Twn3 ssh-fleet-ca

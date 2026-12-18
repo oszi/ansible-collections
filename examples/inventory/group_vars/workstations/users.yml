@@ -6,6 +6,7 @@ users_sudo_nopasswd_groups: []
 users_groups_list: "{{ inventory_users_groups_workstations | oszi.utils.nested_dict_to_list('name') }}"
 inventory_users_groups_workstations:
   david: {}
+  borgbackup: {}
   libvirt:
     system: true
   plugdev:
@@ -21,3 +22,7 @@ inventory_users_workstations:
     group: "david"
     groups: "{{ [sudoers_group] + inventory_users_groups_workstations.keys() | list }}"
     shell: "/bin/zsh"
+  borgbackup:
+    group: "borgbackup"
+    shell: "/bin/bash"
+    password_lock: true
