@@ -2,7 +2,7 @@
 
 Personal Ansible collections for Linux workstations and containers.  
 Supported distributions: latest stable Fedora, Debian, Ubuntu, and EL when trivial.  
-Ansible version: **2.20.0** through latest stable.
+Ansible-core version: **2.20.0** through latest stable.
 
 ## Collections
 
@@ -45,9 +45,10 @@ Source-only install; no Ansible Galaxy releases.
    if several readings differ materially, ask before implementing.
 
 **While making changes:**
-* Prefer additive, reversible changes; remove only the orphans of your own change and never discard others' work.
 * Fix root causes and audit the relevant scope for similar occurrences.
-* Change only what the request and its root-cause audit require; leave adjacent code alone and match existing style.
+* Limit changes to the request and root-cause audit; preserve unrelated code and match existing style.
+* Prefer simple, complete solutions; avoid unnecessary complexity and boilerplate.
+* Prefer additive, reversible changes; allow deletions needed for the task and preserve unrelated work.
 * Write self-contained, present-state prose; comments only explain non-obvious intent or invariants.
 * Avoid decorative Unicode; prefer ASCII unless the character is meaningful.
 
@@ -65,7 +66,7 @@ Downstream users must not be disclosed; assume the strictest plausible deploymen
 * Strict information hygiene in code, documentation, and source control;  
   no deployment-specific rationale, no real identifiers, no secrets.
 * Supply chain: pinned refs, checksums, GPG signatures, no `curl | sh`.
-* Network exposure and third-party sources are opt-in, not default.
+* Network exposure (except SSH/VPNs) and third-party sources are opt-in.
 * Inventories are trusted, but input must still be verified.
 * Consider what a diff might reveal about downstream deployments.
 
