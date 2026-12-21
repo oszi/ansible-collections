@@ -4,7 +4,8 @@ argument_specs:
     short_description: User dotfiles management
     description:
       - Manages user dotfiles and configuration files for multiple users
-      - Provides built-in templates for GnuPG, Git, XDG user directories, and supports custom templates
+      - Provides built-in templates for GnuPG, Sequoia PGP, Git, XDG user directories, age recipients,
+        and supports custom templates
       - Supports rootless mode with a single dotfiles user, or multiple users in rootful mode
     author:
       - "David O. (oszi.dev)"
@@ -54,6 +55,13 @@ argument_specs:
         description:
           - Whether to enable built-in GnuPG dotfiles templates
           - Defaults to true for workstations
+        type: bool
+        required: false
+
+      dotfiles_sequoia_enabled:
+        description:
+          - Whether to enable the built-in Sequoia PGP template, XDG_CONFIG_HOME/sequoia/sq/config.toml
+          - Defaults to O(dotfiles_gnupg_enabled); the settings are inferred from the GnuPG ones
         type: bool
         required: false
 
@@ -153,6 +161,51 @@ argument_specs:
           - Additional configuration lines for GnuPG scdaemon
         type: list
         elements: str
+        required: false
+
+      dotfiles_sequoia_self_keys:
+        description:
+          - Fingerprints of one's own keys for sq `encrypt.for-self` and `sign.signer-self`;
+            the first one is also the `pki.vouch.certifier-self`
+          - sq uses the gpg-agent keys once it knows the certificates, `gpg --export KEY | sq cert import`
+          - Defaults to O(dotfiles_gnupg_default_key) alone only when it is a bare 40- or 64-digit hexadecimal
+            fingerprint; otherwise empty. Set certificate fingerprints explicitly when GnuPG uses a key ID,
+            user ID or forced subkey selector ending in `!`. Nothing is written when empty
+        type: list
+        elements: str
+        required: false
+
+      dotfiles_sequoia_keyservers:
+        description:
+          - Keyserver URLs for sq `network.keyservers`, the sq default list applies when empty
+          - Defaults to O(dotfiles_gnupg_dirmngr_keyserver) alone
+        type: list
+        elements: str
+        required: false
+
+      dotfiles_sequoia_config_extra:
+        description:
+          - Additional TOML prepended to the sq config.toml; must not redeclare generated tables
+          - TOML syntax is validated before replacing the file, including rejection of duplicate tables
+        type: str
+        required: false
+
+      dotfiles_age_recipients:
+        description:
+          - List of age recipients written to O(dotfiles_xdg_config_path)/age/recipients.txt, one per line
+          - Public keys only (age1..., age1pq1..., plugin recipients); identities are never managed by this role
+          - Post-quantum recipients need age 1.3+ (Fedora 45; Debian 13 and Ubuntu 26.04 ship 1.2)
+          - Nothing is written when empty
+        type: list
+        elements: str
+        required: false
+
+      dotfiles_xdg_config_path:
+        description:
+          - Absolute path of XDG_CONFIG_HOME for the dotfiles user; the user environment is unknown to ansible
+          - Set it together with XDG_CONFIG_HOME in the user environment, shell helpers read the environment variable
+          - Defaults to ~/.config of the dotfiles user
+        type: path
         required: false
 
       dotfiles_git_user_name:

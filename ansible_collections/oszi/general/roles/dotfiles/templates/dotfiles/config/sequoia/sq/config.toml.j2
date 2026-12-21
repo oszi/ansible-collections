@@ -1,0 +1,20 @@
+# {{ ansible_managed }}
+{% if dotfiles_sequoia_config_extra %}
+{{ dotfiles_sequoia_config_extra -}}
+{% endif %}
+{% if dotfiles_sequoia_self_keys %}
+
+[encrypt]
+for-self = {{ dotfiles_sequoia_self_keys | to_json }}
+
+[sign]
+signer-self = {{ dotfiles_sequoia_self_keys | to_json }}
+
+[pki.vouch]
+certifier-self = {{ dotfiles_sequoia_self_keys[0] | to_json }}
+{% endif %}
+{% if dotfiles_sequoia_keyservers %}
+
+[network]
+keyservers = {{ dotfiles_sequoia_keyservers | to_json }}
+{% endif %}

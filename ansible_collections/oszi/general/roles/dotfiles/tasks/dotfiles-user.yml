@@ -22,6 +22,11 @@
       ansible.builtin.include_tasks:
         file: dotfiles/gnupg.yml
 
+    - name: "Include sq dotfiles for user:{{ dotfiles_user_item }}"
+      when: dotfiles_sequoia_enabled
+      ansible.builtin.include_tasks:
+        file: dotfiles/sequoia.yml
+
     - name: "Include git dotfiles for user:{{ dotfiles_user_item }}"
       when: dotfiles_git_enabled
       ansible.builtin.include_tasks:
@@ -31,6 +36,11 @@
       when: dotfiles_xdg_enabled
       ansible.builtin.include_tasks:
         file: dotfiles/xdg.yml
+
+    - name: "Include age dotfiles for user:{{ dotfiles_user_item }}"
+      when: dotfiles_age_recipients is truthy
+      ansible.builtin.include_tasks:
+        file: dotfiles/age.yml
 
     - name: "Include extra dotfiles for user:{{ dotfiles_user_item }}"
       when: dotfiles_files is truthy

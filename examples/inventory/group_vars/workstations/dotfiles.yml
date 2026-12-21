@@ -12,6 +12,9 @@ dotfiles_users: ["root", "david"]
 dotfiles_gnupg_default_key: "0000000000000000000000000000000000000000"
 dotfiles_gnupg_sshcontrol_keygrips: ["FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF"]
 
+# Public keys for find-encrypt-self --tool age (oszi.environments.toolbox); identities stay out of the inventory.
+# dotfiles_age_recipients: ["age1pq1..."]
+
 dotfiles_git_user_name: "David"
 dotfiles_git_user_email: "david@example.com"
 dotfiles_git_user_signingkey: "{{ dotfiles_gnupg_default_key }}"

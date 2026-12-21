@@ -1,0 +1,149 @@
+#!/bin/bash
+# Encrypts the clear-text files under PATH to self with gpg, sq or age, then offers to delete the clear text.
+# A probe proves that the identity decrypts what is encrypted to self before any file is touched; the tool's
+# exit status is trusted for every file afterwards. Output is written to an exclusively created temporary file
+# next to the clear text and published by an exclusive link, so nothing existing is overwritten or followed;
+# an interrupted temporary file is removed.
+#
+# A backend is three functions: TOOL_init checks its prerequisites and sets `suffix` and `verify`,
+# TOOL_encrypt and TOOL_decrypt are filters from stdin to stdout.
+set -euo pipefail
+
+# Kept in sync with _FIND_ENCRYPTED_REGEX in shrc-functions.sh (oszi.general.shell).
+ENCRYPTED_REGEX='.*\.\(aes\|age\|asc\|gpg\|enc\|encrypted\|kdbx?\)$'
+
+exit_with_usage() {
+    echo "# ${0##*/} [--tool gpg|sq|age] PATH [FIND ARGS ...]" >&2
+    echo "# gpg (default when installed) and sq sign and encrypt to self: gpg.conf default-key," >&2
+    echo "# or encrypt.for-self and sign.signer-self in the sq config.toml." >&2
+    echo "# age encrypts to \$XDG_CONFIG_HOME/age/recipients.txt and decrypts a small probe" >&2
+    echo "# with identity.txt; without an identity the clear text is kept." >&2
+    exit 2
+}
+
+fail() {
+    echo "${0##*/}: $*" >&2
+    exit 1
+}
+
+answer_yes() {
+    local answer
+    read -r -p "# $1 [y/N]" answer
+    [[ "$answer" == [Yy]* ]]
+}
+
+gpg_init() {
+    suffix=gpg
+    verify=1
+}
+
+gpg_encrypt() {
+    gpg --batch -es --default-recipient-self
+}
+
+gpg_decrypt() {
+    gpg --batch -q -d
+}
+
+sq_init() {
+    suffix=gpg
+    verify=1
+}
+
+sq_encrypt() {
+    sq --quiet encrypt --for-self --signer-self --binary
+}
+
+sq_decrypt() {
+    sq --quiet decrypt
+}
+
+age_init() {
+    suffix=age
+    age_config="${XDG_CONFIG_HOME:-$HOME/.config}/age"
+    age_identity="${age_config}/identity.txt"
+    age_recipients="${age_config}/recipients.txt"
+
+    [ -s "$age_recipients" ] || fail "no recipients in ${age_recipients}!"
+
+    if [ -s "$age_identity" ]; then
+        verify=1
+    else
+        echo "${0##*/}: no identity in ${age_identity}, clear-text files will be kept." >&2
+        verify=0
+    fi
+}
+
+age_encrypt() {
+    age -e -R "$age_recipients"
+}
+
+age_decrypt() {
+    age -d -i "$age_identity"
+}
+
+# Runs "$@" once per manifest entry.
+each_in_manifest() {
+    local file
+
+    while IFS= read -r -d '' file; do
+        "$@" "$file" || return 1
+    done < "$manifest"
+}
+
+# Encrypts $1 to $1.$suffix through a temporary file, which the EXIT trap removes if this is interrupted.
+# ln fails on an existing destination, symlinks included, where mv would replace it.
+encrypt_file() {
+    part="$(mktemp -- "$1.$suffix.XXXXXXXX")" || return 1
+    "${tool}_encrypt" < "$1" > "$part" || return 1
+    ln -T -- "$part" "$1.$suffix" || return 1
+    rm -f -- "$part"
+    part=""
+}
+
+tool=""
+
+case "${1:-}" in
+    --tool=*) tool="${1#*=}"; shift;;
+    --tool) tool="${2:-}"; shift 2;;
+    -h|--help|"") exit_with_usage;;
+esac
+
+if [ -z "$tool" ]; then
+    if command -v gpg >/dev/null 2>&1; then
+        tool=gpg
+    else
+        tool=sq
+    fi
+fi
+
+case "$tool" in
+    gpg|sq|age) ;;
+    *) fail "unknown tool ${tool}!";;
+esac
+
+command -v "$tool" >/dev/null 2>&1 || fail "${tool} is not installed!"
+"${tool}_init"
+
+part=""
+manifest="$(mktemp "${TMPDIR:-/tmp}/${0##*/}.XXXXXXXXXX")"
+trap 'rm -f -- "$manifest" ${part:+"$part"}' EXIT
+trap 'exit 1' HUP INT TERM
+
+find "$@" -type f -not -iregex "$ENCRYPTED_REGEX" -fprint0 "$manifest"
+[ -s "$manifest" ] || fail "no files found!"
+
+each_in_manifest printf '%q\n' >&2
+answer_yes "Encrypt the above files to self with ${tool}?" || exit 1
+
+if (( verify )); then
+    probe="${0##*/} $$"
+    decrypted="$(printf '%s' "$probe" | "${tool}_encrypt" | "${tool}_decrypt")" || decrypted=""
+    [ "$decrypted" = "$probe" ] || fail "the identity does not decrypt what is encrypted to self, nothing encrypted!"
+fi
+
+each_in_manifest encrypt_file || fail "encryption failed, clear-text files kept!"
+
+if (( verify )) && answer_yes "Delete the above clear-text files?"; then
+    each_in_manifest rm -fv --
+fi

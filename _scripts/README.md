@@ -7,7 +7,8 @@ Scripts to facilitate ansible deployments and source control.
   SSH into a host in an ansible inventory with all configured arguments.
 * **[ansible-vault-id-client](../ansible_collections/oszi/environments/roles/toolbox/files/bin/ansible-vault-id-client)**
   `[--check|--create] [--vault-id=VAULT_ID]`  
-  Script to use as "vault id" for GPG encrypted vault passwords.
+  Script to use as "vault id" for GnuPG or Sequoia encrypted vault passwords;  
+  the tool can be named by `ANSIBLE_VAULT_OPENPGP=gpg|sq`.
 * **[galaxy-release.sh](galaxy-release.sh)** `major|minor|patch`  
   Update the galaxy versions and git tag a new release.
 * **[galaxy-tags.py](galaxy-tags.py)** `[--json] [-t TAG1,TAG2]`  

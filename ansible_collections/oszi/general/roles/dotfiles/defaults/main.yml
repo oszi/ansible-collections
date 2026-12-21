@@ -33,6 +33,7 @@ dotfiles_files: {}
 
 # Enable built-in dotfiles templates?
 dotfiles_gnupg_enabled: "{{ 'workstations' in group_names }}"
+dotfiles_sequoia_enabled: "{{ dotfiles_gnupg_enabled }}"
 dotfiles_git_enabled: "{{ 'workstations' in group_names and dotfiles_user_item != 'root' }}"
 dotfiles_xdg_enabled: "{{ 'workstations' in group_names and dotfiles_user_item != 'root' }}"
 
@@ -53,6 +54,21 @@ dotfiles_gnupg_scdaemon_reader_port: ""   # e.g. "Yubico Yubi"
 dotfiles_gnupg_scdaemon_disable_ccid: true  # Non-exclusive access with pcscd/pcsc-lite (recommended)
 dotfiles_gnupg_scdaemon_pcsc_shared: false  # Shared mode without caching - requires disable-ccid
 dotfiles_gnupg_scdaemon_extra_options: []
+
+# Template vars for config/sequoia/sq/config.toml.j2 - inferred from the GnuPG settings above.
+# sq signs and decrypts with the gpg-agent keys once it knows the certificates: gpg --export KEY | sq cert import
+dotfiles_sequoia_self_keys: "{{ [dotfiles_gnupg_default_key]
+  if dotfiles_gnupg_default_key is match(dotfiles_sequoia_fingerprint_regex) else [] }}"
+dotfiles_sequoia_keyservers: "{{ [dotfiles_gnupg_dirmngr_keyserver] if dotfiles_gnupg_dirmngr_keyserver else [] }}"
+dotfiles_sequoia_config_extra: ""  # Prepended to config.toml; must not redeclare generated tables.
+
+# age recipients (public keys only) for XDG_CONFIG_HOME/age/recipients.txt - nothing is written when empty.
+# Used by find-encrypt-self from oszi.environments.toolbox; post-quantum recipients (age1pq1...) need age 1.3+.
+dotfiles_age_recipients: []
+
+# Absolute path of XDG_CONFIG_HOME - the user environment is unknown to ansible, keep it in sync.
+# * Tasks from dotfiles-user.yml are run as dotfiles_user_item!
+dotfiles_xdg_config_path: "{{ [dotfiles_user_info.home, '.config'] | path_join }}"
 
 # Template vars for gitconfig.j2
 dotfiles_git_user_name: "{{ dotfiles_user_info.name }}"

@@ -28,7 +28,8 @@ make update
 ## Use ansible-vault-id-client with ansible-vault
 
 ```bash
-# Interactively store a GPG encrypted password
+# Interactively store a GnuPG or Sequoia encrypted password
+# export ANSIBLE_VAULT_OPENPGP=gpg|sq
 ../_scripts/ansible-vault-id-client --create --vault-id=inventory/example
 
 # Use it with environment variables...

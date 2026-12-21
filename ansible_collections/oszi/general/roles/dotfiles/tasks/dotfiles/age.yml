@@ -1,0 +1,17 @@
+---
+- name: "Ensure the age config directory exists for user:{{ dotfiles_user_item }}"
+  ansible.builtin.file:
+    path: "{{ dotfiles_xdg_config_path }}/age"
+    owner: "{{ dotfiles_user_info.uid }}"
+    group: "{{ dotfiles_user_info.group }}"
+    mode: "0700"
+    state: "directory"
+  register: _dotfiles_age_directory
+
+- name: "Install age recipients for user:{{ dotfiles_user_item }}"
+  ansible.builtin.template:
+    src: "templates/dotfiles/config/age/recipients.txt.j2"
+    dest: "{{ _dotfiles_age_directory.path }}/recipients.txt"
+    owner: "{{ dotfiles_user_info.uid }}"
+    group: "{{ dotfiles_user_info.group }}"
+    mode: "0600"

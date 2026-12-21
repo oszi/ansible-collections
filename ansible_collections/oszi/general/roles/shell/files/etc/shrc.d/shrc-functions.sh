@@ -38,7 +38,7 @@ if command -v find >/dev/null 2>&1; then
 
     alias find-latest='_find_latest'
 
-    _FIND_ENCRYPTED_REGEX='.*\.\(aes\|asc\|gpg\|enc\|encrypted\|kdbx?\)$'
+    _FIND_ENCRYPTED_REGEX='.*\.\(aes\|age\|asc\|gpg\|enc\|encrypted\|kdbx?\)$'
 
     _find_not_encrypted() {
         find "$@" -type f -not -iregex "$_FIND_ENCRYPTED_REGEX"
@@ -51,37 +51,6 @@ if command -v find >/dev/null 2>&1; then
     }
 
     alias find-encrypted='_find_encrypted'
-
-    if command -v gpg >/dev/null 2>&1; then
-        _find_gpg_encrypt_self() (
-            set -eu
-
-            if [ $# -eq 0 ]; then
-                echo "Usage: find-gpg-encrypt-self PATH [FIND ARGS]" >&2
-                exit 2
-            fi
-
-            manifest="$(mktemp "${TMPDIR:-/tmp}/find-gpg-encrypt-self.XXXXXXXXXX")"
-            trap 'rm -f -- "$manifest"' EXIT
-            trap 'exit 1' HUP INT TERM
-
-            if ! find "$@" -type f -not -iregex "$_FIND_ENCRYPTED_REGEX" -fprintf "$manifest" '%p\0' >/dev/null \
-                || [ ! -s "$manifest" ]; then
-                echo "find-gpg-encrypt-self: no files found!" >&2
-                exit 127
-            fi
-
-            xargs -0 printf '%q\n' < "$manifest" >&2 # (command printf %q, not builtin)
-            _answer_yes "GPG encrypt the above files with default-recipient-self?" || exit 1
-            xargs -0n1 gpg -es --batch --yes --default-recipient-self -- < "$manifest"
-
-            if _answer_yes "Delete the above clear-text files?"; then
-                xargs -0 rm -fv -- < "$manifest"
-            fi
-        )
-
-        alias find-gpg-encrypt-self='_find_gpg_encrypt_self'
-    fi
 fi
 
 if command -v gpg-connect-agent >/dev/null 2>&1; then
@@ -91,31 +60,4 @@ if command -v gpg-connect-agent >/dev/null 2>&1; then
     }
 
     alias gpg-reload-agent='_gpg_reload_agent'
-
-    if command -v ssh >/dev/null 2>&1; then
-        _gpg_ssh_setup() {
-            gpg -K --with-keygrip # init ~/.gnupg
-
-            if ! grep -E '^enable-ssh-support' ~/.gnupg/gpg-agent.conf >/dev/null 2>&1; then
-                echo 'enable-ssh-support' >> ~/.gnupg/gpg-agent.conf
-                gpg-connect-agent reloadagent /bye >/dev/null
-            fi
-
-            if systemctl is-enabled pcscd >/dev/null 2>&1; then
-                if ! grep -E '^disable-ccid' ~/.gnupg/scdaemon.conf >/dev/null 2>&1; then
-                    echo 'disable-ccid' >> ~/.gnupg/scdaemon.conf
-                    gpg-connect-agent reloadagent /bye >/dev/null
-                fi
-            fi
-
-            SSH_AUTH_SOCK="$(gpgconf --list-dirs agent-ssh-socket)"
-            export SSH_AUTH_SOCK
-            gpg-connect-agent updatestartuptty /bye >/dev/null
-
-            echo "[ssh-add] Add [A] keygrips to ~/.gnupg/sshcontrol" >&2
-            echo "[~/.ssh/config] IdentityAgent ${SSH_AUTH_SOCK}" >&2
-        }
-
-        alias gpg-ssh-setup='_gpg_ssh_setup'
-    fi
 fi

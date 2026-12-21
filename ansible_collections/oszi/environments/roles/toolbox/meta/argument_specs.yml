@@ -20,6 +20,7 @@ argument_specs:
         description:
           - Default platform-specific package list for toolboxes [avoid directly using this variable]
           - Includes comprehensive development tools like compilers, network utilities, debugging tools
+          - Includes gnupg and sq (Sequoia PGP) side by side; `ansible-vault-id-client` uses either
           - Contains distribution-specific packages for Debian/Ubuntu vs Fedora/RedHat systems
         type: list
         elements: raw

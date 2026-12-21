@@ -18,6 +18,7 @@ provisioner:
         # The built-in templates default to the workstations group; these are the same flags without it,
         # so git and XDG stay off for root as designed.
         dotfiles_gnupg_enabled: true
+        dotfiles_sequoia_enabled: "{{ dotfiles_user_item != 'root' }}"
         dotfiles_git_enabled: "{{ dotfiles_user_item != 'root' }}"
         dotfiles_xdg_enabled: "{{ dotfiles_user_item != 'root' }}"
         dotfiles_git_default_branch: main
@@ -25,6 +26,9 @@ provisioner:
         dotfiles_git_user_signingkey: "{{ '~/.ssh/id_ed25519.pub' if dotfiles_user_item != 'root' else '' }}"
         dotfiles_gnupg_agent_options:
           - "default-cache-ttl 600"
+        # The public key from the age documentation, no key material; root gets no recipients and no ~/.config.
+        dotfiles_age_recipients: "{{ ['age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p']
+          if dotfiles_user_item != 'root' else [] }}"
         # A top-level file and one below a missing parent directory, which the role creates.
         dotfiles_files:
           .molecule.conf: |
@@ -81,6 +85,25 @@ provisioner:
             mode: "0640"
             owner: tester
             group: tester
+          - path: /home/tester/.config/sequoia/sq
+            state: directory
+            mode: "0700"
+            owner: tester
+            group: tester
+          - path: /home/tester/.config/sequoia/sq/config.toml
+            mode: "0600"
+            owner: tester
+            group: tester
+          - path: /home/tester/.config/age
+            state: directory
+            mode: "0700"
+            owner: tester
+            group: tester
+          - path: /home/tester/.config/age/recipients.txt
+            mode: "0600"
+            owner: tester
+            group: tester
+            lines: [age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p]
           - path: /home/tester/.molecule.conf
             mode: "0600"
             owner: tester
@@ -174,6 +197,16 @@ provisioner:
           # GnuPG parses every rendered configuration file.
           - cmd: "for c in gpg gpg-agent dirmngr scdaemon; do gpgconf --check-options \"$$c\"; done"
             user: tester
+          # sq parses the rendered config; without a default key it only carries the dirmngr keyserver
+          # (older sq versions print a placeholder for the unset key instead of failing).
+          - cmd: "sq config get network.keyservers"
+            user: tester
+            stdout_contains: keys.openpgp.org
+          - cmd: "! sq config get encrypt.for-self | grep -E '[0-9A-F]{40}'"
+            user: tester
+          # age parses the recipients file, comments included.
+          - cmd: "echo molecule | age -e -R ~/.config/age/recipients.txt -o /dev/null"
+            user: tester
           - cmd: "gpgconf --list-options gpg-agent | awk -F: '$$1 == \"default-cache-ttl\" {print $$10}'"
             user: tester
             stdout: "600"
@@ -186,6 +219,6 @@ provisioner:
           - cmd: "[ \"$$(cat ~/.molecule.conf)\" = \"user=$$(id -un) uid=$$(id -u)\" ]"
       redhat:
         # The role only writes configuration files; the tools parse them in verify.
-        molecule_prepare_packages: [git, gnupg2, gnupg2-scdaemon]
+        molecule_prepare_packages: [age, git, gnupg2, gnupg2-scdaemon, sequoia-sq]
       debian:
-        molecule_prepare_packages: [git, gnupg, dirmngr, scdaemon]
+        molecule_prepare_packages: [age, git, gnupg, dirmngr, scdaemon, sq]

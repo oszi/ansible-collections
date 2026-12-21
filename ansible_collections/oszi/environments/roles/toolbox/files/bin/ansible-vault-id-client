@@ -1,12 +1,56 @@
 #!/bin/bash
-# Script to use as "vault password file" or "vault id" for convenient GPG encrypted vault passwords.
+# Script to use as "vault password file" or "vault id" for GnuPG or Sequoia encrypted vault passwords.
+# Recipients are fingerprints or key IDs known to that tool. sq uses gpg-agent keys through its gpg-agent backend
+# once it knows the certificate (gpg --export KEY | sq cert import), so the same OpenPGP keys serve both.
+# The tool can be named by ANSIBLE_VAULT_OPENPGP=gpg|sq.
 set -euo pipefail
 
-GPG="gpg --batch --use-agent --yes"
+openpgp="${ANSIBLE_VAULT_OPENPGP:-}"
+
+if [ -z "$openpgp" ]; then
+    if command -v gpg >/dev/null 2>&1; then
+        openpgp=gpg
+    elif command -v sq >/dev/null 2>&1; then
+        openpgp=sq
+    fi
+fi
+
+case "$openpgp" in
+    gpg|sq) command -v "$openpgp" >/dev/null 2>&1 || { printf '# %s is not installed!\n' "$openpgp" >&2; exit 1; };;
+    "") printf '# Neither gpg nor sq is installed!\n' >&2; exit 1;;
+    *) printf '# ANSIBLE_VAULT_OPENPGP must be gpg or sq!\n' >&2; exit 1;;
+esac
+
+# Armored ciphertext for the recipients given as arguments, written to stdout.
+openpgp_encrypt() {
+    local -a args=()
+    local recipient
+
+    if [ "$openpgp" = gpg ]; then
+        for recipient in "$@"; do
+            args+=("-r" "$recipient")
+        done
+        gpg --batch -e -a "${args[@]}"
+    else
+        for recipient in "$@"; do
+            args+=("--for=$recipient")
+        done
+        sq encrypt --without-signature "${args[@]}"
+    fi
+}
+
+openpgp_decrypt() {
+    if [ "$openpgp" = gpg ]; then
+        gpg --batch -q -d -o - -- "$1"
+    else
+        sq --quiet decrypt "$1"
+    fi
+}
 
 exit_help() {
-    echo "# ${0} [--check | --create] [--vault-id=VAULT_ID]" >&2
-    echo "# ansible --vault-id=VAULT_ID@${0}" >&2
+    printf '# %q [--check | --create] [--vault-id=VAULT_ID]\n' "$0" >&2
+    printf '# export ANSIBLE_VAULT_OPENPGP=gpg|sq\n' >&2
+    printf '# ansible --vault-id=VAULT_ID@%q\n' "$0" >&2
     exit 2
 }
 
@@ -31,31 +75,43 @@ if [ "$create" -ne 0 ]; then
     if [ "$check" -ne 0 ]; then
         exit_help
     fi
+
+    if [ -e "$vault_file" ]; then
+        printf '# Vault password file %q exists, remove it first!\n' "$vault_file" >&2
+        exit 1
+    fi
+
     printf 'Vault password for %q:\n' "$vault_file" >&2
     read -rs password
 
-    printf 'Enter recipients (one per line):\n' >&2
-    declare -a recipients
+    printf 'Enter recipients (fingerprints or key IDs, one per line, empty line to finish):\n' >&2
+    declare -a recipients=()
     while read -r line && [ -n "$line" ]; do
-        if ${GPG} -k -- "$line" >/dev/null; then
-            recipients+=("-r" "$line")
-        fi
+        recipients+=("$line")
     done
 
+    if [ ${#recipients[@]} -eq 0 ]; then
+        printf '# No recipients given!\n' >&2
+        exit 1
+    fi
+
+    umask 077
     mkdir -p -- "$(dirname -- "$vault_file")"
-    printf '%s\n' "$password" | ${GPG} -v -e -a -o "$vault_file" "${recipients[@]}"
-    exit $?
+    tmp_file="$(mktemp -- "${vault_file}.XXXXXXXX")"
+    trap 'rm -f -- "$tmp_file"' EXIT
+    printf '%s\n' "$password" | openpgp_encrypt "${recipients[@]}" > "$tmp_file"
+    mv -- "$tmp_file" "$vault_file"
 
 elif [ -f "$vault_file" ]; then
     if [ "$check" -ne 0 ]; then
         printf '%q@%q\n' "$vault_id" "$0"
         exit 0
     fi
-    ${GPG} -q -d -o - -- "$vault_file"
-    exit $?
+    openpgp_decrypt "$vault_file"
 
 else
     printf '# Vault password file %q not found!\n' "$vault_file" >&2
+    printf '# export ANSIBLE_VAULT_OPENPGP=gpg|sq\n' >&2
     printf '# %q --create --vault-id=%q\n' "$0" "$vault_id" >&2
     exit 1
 fi

@@ -65,6 +65,13 @@ provisioner:
             owner: tester
             group: tester
             lines: ["FEDCBA9876543210FEDCBA9876543210FEDCBA98 0"]
+          - path: /home/tester/.config/sequoia/sq/config.toml
+            mode: "0600"
+            owner: tester
+            group: tester
+            lines:
+              - 'for-self = ["0123456789ABCDEF0123456789ABCDEF01234567"]'
+              - 'certifier-self = "0123456789ABCDEF0123456789ABCDEF01234567"'
           - path: /home/tester/.gitconfig
             mode: "0640"
             owner: tester
@@ -146,6 +153,13 @@ provisioner:
           - cmd: ". ~/.config/user-dirs.dirs && echo \"$$XDG_DOWNLOAD_DIR\""
             user: tester
             stdout: "/home/tester/Downloads"
+          # sq parses the rendered config and reports the keys inferred from the GnuPG settings.
+          - cmd: "sq config get sign.signer-self"
+            user: tester
+            stdout_contains: 0123456789ABCDEF0123456789ABCDEF01234567
+          - cmd: "sq config get network.keyservers"
+            user: tester
+            stdout_contains: keys.openpgp.org
           # GnuPG parses every rendered configuration file, including the extra options.
           - cmd: "for c in gpg gpg-agent dirmngr scdaemon; do gpgconf --check-options \"$$c\"; done"
             user: tester
@@ -153,6 +167,6 @@ provisioner:
             user: tester
       redhat:
         # The role only writes configuration files; the tools parse them in verify.
-        molecule_prepare_packages: [git, gnupg2, gnupg2-scdaemon]
+        molecule_prepare_packages: [git, gnupg2, gnupg2-scdaemon, sequoia-sq]
       debian:
-        molecule_prepare_packages: [git, gnupg, dirmngr, scdaemon]
+        molecule_prepare_packages: [git, gnupg, dirmngr, scdaemon, sq]

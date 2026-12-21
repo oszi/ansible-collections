@@ -1,0 +1,26 @@
+---
+- name: "Assert that sq self keys are fingerprints for user:{{ dotfiles_user_item }}"
+  ansible.builtin.assert:
+    that:
+      - "dotfiles_sequoia_self_keys | reject('match', dotfiles_sequoia_fingerprint_regex) is not truthy"
+    fail_msg: "dotfiles_sequoia_self_keys must contain full 40- or 64-digit hexadecimal certificate fingerprints"
+
+- name: "Ensure the sq config directory exists for user:{{ dotfiles_user_item }}"
+  ansible.builtin.file:
+    path: "{{ dotfiles_xdg_config_path }}/sequoia/sq"
+    owner: "{{ dotfiles_user_info.uid }}"
+    group: "{{ dotfiles_user_info.group }}"
+    mode: "0700"
+    state: "directory"
+  register: _dotfiles_sequoia_directory
+
+- name: "Install sq config for user:{{ dotfiles_user_item }}"
+  ansible.builtin.template:
+    src: "templates/dotfiles/config/sequoia/sq/config.toml.j2"
+    dest: "{{ _dotfiles_sequoia_directory.path }}/config.toml"
+    owner: "{{ dotfiles_user_info.uid }}"
+    group: "{{ dotfiles_user_info.group }}"
+    mode: "0600"
+    validate: >-
+      {{ ansible_facts.python.executable | quote }}
+      -c 'import sys, tomllib; tomllib.load(open(sys.argv[1], "rb"))' %s
