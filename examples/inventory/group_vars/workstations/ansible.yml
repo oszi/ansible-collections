@@ -1,0 +1,12 @@
+---
+ansible_python_interpreter: "/usr/bin/python3"
+
+# The ssh lockout assertions require ansible_user in ssh_authorized_keys and ssh_allow_users.
+ansible_user: david
+
+# sshd Port follows ansible_port through oszi.utils.bootstrap; firewalld and selinux follow the same ssh_port.
+# On first contact, bootstrap falls back to port 22 (bootstrap_ssh_port_fallback).
+ansible_port: 2222
+
+# Set to 0 to disable ssh port fallback.
+# bootstrap_ssh_port_fallback: 0

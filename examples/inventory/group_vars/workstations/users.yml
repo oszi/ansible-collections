@@ -24,5 +24,6 @@ inventory_users_workstations:
     shell: "/bin/zsh"
   borgbackup:
     group: "borgbackup"
+    groups: ["borgbackup", "david"]
     shell: "/bin/bash"
     password_lock: true

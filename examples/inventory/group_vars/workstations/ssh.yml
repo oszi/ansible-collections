@@ -1,14 +1,11 @@
 ---
+# See also: examples/inventory/group_vars/workstations/ansible.yml
+# Lockout assertions require ansible_user in ssh_authorized_keys, and in ssh_allow_users without patterns.
 # Embedded example keys are disposable public keys with no retained private keys; replace them before use.
-
-# The lockout assertions require ansible_user in ssh_authorized_keys and ssh_allow_users.
-ansible_user: david
-# sshd Port follows ansible_port through oszi.utils.bootstrap; firewalld and selinux follow the same ssh_port.
-# On first contact, bootstrap falls back to port 22 (bootstrap_ssh_port_fallback).
-ansible_port: 2222
 
 # Defaults to the users of ssh_authorized_keys when the keys are exclusive and immutable, otherwise unset.
 ssh_allow_users: ["david", "borgbackup@192.0.2.10"]
+
 # AllowGroups replaces the role default AllowUsers; the role does not check that ansible_user is a member.
 # ssh_allow_groups: ["ssh-users"]
 
@@ -51,12 +48,12 @@ ssh_client_config_extra: |
 # Written verbatim to /etc/ssh/ssh_known_hosts; UpdateHostKeys never updates this file, rotate keys here.
 # Known key types are proposed first, and a host presenting another key type fails as a changed host key,
 # so a host pinned with its ML-DSA key alone enforces the post-quantum host key from the client side;
-# pinning its Ed25519 key too prefers Ed25519 again. Clients without ML-DSA (OpenSSH < 10.6) pin the
-# Ed25519 key instead. Certificates and their signatures must not be P-256.
+# pinning its ECDSA key too prefers ECDSA again. Clients without ML-DSA (OpenSSH < 10.6) pin the ECDSA
+# P-384 key instead. Certificate authorities must be ML-DSA, ECDSA P-384/P-521 or RSA, like host keys.
 ssh_global_known_hosts: |
   github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
   {% if 'mldsa44-ed25519' in ssh_mldsa_key_types | default([]) %}
-  [containerhost.example.com]:2222 ssh-mldsa44-ed25519 {{
+  [workstation1.example.com]:2222 ssh-mldsa44-ed25519 {{
     'AAAAE3NzaC1tbGRzYTQ0LWVkMjU1MTkAAAVA//cuejvsrNiDd2zI2FfO05J8cqzd1FtXvXqenK+2XZBQ77n9gZ0NvgyFsyXNYYXW4sr01Gc1L0trRv6WIlKX'
     ~ 'DkIz7dmYwSf80bDVvEt6+4W8qFeSIy9egn+zYpzJtFwk85pNeM6V+lwQ4M+cDN++fn/FJKd7ZaAiY+DoaNlBCVIXLUvzDAnkb9nKFoh7yZGv4hz5YnY9yZYr'
     ~ 'N/+ix3pq1WrPRJUrSoWxXmmSQWbHmuljol6MGRyfm3tBMmdn6xneb0/ewMdFDgEt8w7exPoYKBtE8H8DANuts0OEtDEUAnt1g1RjeRKwBJCH3aGLA3efsrn3'
@@ -75,6 +72,10 @@ ssh_global_known_hosts: |
     ~ 'ponShGeFdqz8+686KslM0Jym/8hv'
   }}
   {% else %}
-  [containerhost.example.com]:2222 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBv8rIfTZqfJbux+hM2IvaqQXMSjkspMBb+FaSja7RPF
+  [workstation1.example.com]:2222 ecdsa-sha2-nistp384 {{
+    'AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBKyHcEAlIgVOfyohyPd4N8xgRFAXTwhye7TlIJEr6dUV2rg6LWqNMxeFwQmMlwHMGuCX2Loe'
+    ~ '+a9ahQGiqtIj0cmXrfPUaqvsNhrwd9KKEy5d6Th9LZZR3CDocD7pOb0dbg==' }}
   {% endif %}
-  @cert-authority *.example.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGnsdQv6jpTBzq/pbKf+atsRqgTLcgnWx6+rOHu/Twn3 ssh-fleet-ca
+  @cert-authority *.example.com ecdsa-sha2-nistp384 {{
+    'AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBP504BtecRkMXqFA/r4H70JlkdjcRjcB7IoWWdSGWUJ+ED0ng/ACyB8CS06ODH0LrSyc'
+    ~ 'Jq02dHoB1zLdF1rENFpkHDD/NvS9XARWxNGj9fmBgguP6m1/G2mSsox3xujQlA==' }} ssh-fleet-ca
