@@ -45,8 +45,7 @@ molecule_ssh_assertion_cases:
           not-a-public-key
     that:
       - ansible_failed_task.name == 'Assert that the exclusive authorized keys are well-formed'
-      - >-
-        'not-a-public-key' in (ansible_failed_result.results | map(attribute='msg') | join('\n'))
+      - "'not-a-public-key' in (ansible_failed_result.results | map(attribute='msg') | join('\n'))"
   - name: malformed global known hosts to fail before configuration
     vars:
       ssh_server_disabled: true
@@ -66,7 +65,7 @@ molecule_ssh_assertion_cases:
       ssh_harden_crypto_post_quantum_required: true
       ssh_server_disabled: false
       ssh_host_keys:
-        - /etc/ssh/ssh_host_ed25519_key
+        - /etc/ssh/ssh_host_ecdsa_384_key
     that:
       - ansible_failed_task.name == 'Assert that SSH host keys are present for hardened crypto'
   - name: the host key assertion to fail with an unsized ECDSA host key
@@ -76,6 +75,37 @@ molecule_ssh_assertion_cases:
         - /etc/ssh/ssh_host_ecdsa_key
     that:
       - ansible_failed_task.name == 'Assert that SSH host key paths match'
+  - name: the host key type assertion to fail with an Ed25519 host key under hardened crypto
+    vars:
+      ssh_server_disabled: false
+      ssh_host_keys:
+        - /etc/ssh/ssh_host_ecdsa_384_key
+        - /etc/ssh/ssh_host_ed25519_key
+    that:
+      - ansible_failed_task.name == 'Assert that SSH host key types are supported'
+      - "'ssh_host_ed25519_key' in (ansible_failed_result.results | selectattr('failed') | map(attribute='msg') | join('\n'))"
+      - "'ssh_host_ecdsa_384_key' not in (ansible_failed_result.results | selectattr('failed') | map(attribute='msg') | join('\n'))"
+  - name: the host key type assertion to fail with a small RSA host key under hardened crypto
+    vars:
+      ssh_server_disabled: false
+      ssh_host_keys:
+        - /etc/ssh/ssh_host_rsa_2048_key
+    that:
+      - ansible_failed_task.name == 'Assert that SSH host key types are supported'
+  - name: the certificate authority assertion to fail with an Ed25519 authority in authorized keys
+    vars:
+      ssh_server_disabled: false
+      ssh_authorized_keys:
+        root: |-
+          {{ molecule_ssh_placeholder_key }} placeholder
+          command="echo cert-authority",restrict {{ molecule_ssh_placeholder_key }} decoy
+          cert-authority ecdsa-sha2-nistp384 AAAA placeholder
+          restrict,cert-authority,command="echo text" sk-ssh-ed25519@openssh.com AAAA placeholder
+    that:
+      - ansible_failed_task.name == 'Assert that the authorized keys are accepted by hardened crypto'
+      - "'sk-ssh-ed25519@openssh.com' in ansible_failed_result.msg"
+      - "'ecdsa-sha2-nistp384' not in ansible_failed_result.msg"
+      - "'decoy' not in ansible_failed_result.msg"
   - name: the authorized keys assertion to fail with P-256 keys
     vars:
       ssh_server_disabled: false

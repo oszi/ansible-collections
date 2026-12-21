@@ -80,21 +80,31 @@
       loop_control:
         label: "{{ item.key }}"
 
-    # Hardened crypto restricts the user key algorithms, so every configured key must be of an accepted type.
-    # The CA signature policy permits the same key types; issued certificates and keys of unmanaged users cannot be checked here.
+    # Hardened crypto restricts the user key algorithms and, more strictly, the CA signature algorithms, so every
+    # configured key and cert-authority must be of an accepted type. Quoted option values are blanked first, so
+    # commas and key-like text inside them cannot be taken for options or fields. Lines not matching the shape are
+    # skipped here; issued certificates and keys of unmanaged users cannot be checked.
     - name: Assert that the authorized keys are accepted by hardened crypto
       when: ssh_harden_crypto and not ssh_server_disabled and ssh_server_config_overridable
       vars:
+        _ssh_key_lines: "{{ (ssh_authorized_keys.values() | join('\\n')).splitlines() | map('trim')
+          | map('regex_replace', ssh_quoted_value_regex, '\"\"') | select('match', ssh_authorized_key_line_regex) }}"
+        _ssh_key_types: "{{ _ssh_key_lines | map('regex_replace', ssh_authorized_key_line_regex, '\\g<type>') | unique }}"
+        _ssh_ca_types: "{{ _ssh_key_lines | select('match', ssh_authorized_ca_line_regex)
+          | map('regex_replace', ssh_authorized_key_line_regex, '\\g<type>') | unique }}"
         _ssh_accepted_key_types: "{{ ssh_harden_crypto_pubkey_accepted_algos | flatten
           | map('regex_replace', '^rsa-sha2-\\d+$', 'ssh-rsa') }}"
-        _ssh_authorized_key_types: "{{ ssh_authorized_keys.values()
-          | map('regex_findall', ssh_authorized_key_type_regex) | flatten | unique }}"
+        _ssh_accepted_ca_types: "{{ ssh_harden_crypto_ca_signature_algos | flatten
+          | map('regex_replace', '^rsa-sha2-\\d+$', 'ssh-rsa') }}"
       ansible.builtin.assert:
         that:
-          - "_ssh_authorized_key_types | reject('in', _ssh_accepted_key_types) is not truthy"
+          - "_ssh_key_types | reject('in', _ssh_accepted_key_types) is not truthy"
+          - "_ssh_ca_types | reject('in', _ssh_accepted_ca_types) is not truthy"
         fail_msg: >-
-          Key types in ssh_authorized_keys not in ssh_harden_crypto_pubkey_accepted_algos:
-          {{ _ssh_authorized_key_types | reject('in', _ssh_accepted_key_types) | join(', ') }}
+          ssh_authorized_keys has key types not in ssh_harden_crypto_pubkey_accepted_algos:
+          {{ _ssh_key_types | reject('in', _ssh_accepted_key_types) | join(', ') or 'none' }};
+          cert-authority types not in ssh_harden_crypto_ca_signature_algos:
+          {{ _ssh_ca_types | reject('in', _ssh_accepted_ca_types) | join(', ') or 'none' }}
 
 - name: Assert prerequisites of the SSH server config
   when: not ssh_server_disabled and ssh_server_config_overridable
@@ -119,9 +129,10 @@
           - "ssh_host_keys is truthy"
           - "not ssh_harden_crypto_post_quantum_required or ssh_host_keys | map('basename') | select('search', 'mldsa') is truthy"
         fail_msg: >-
-          ssh_harden_crypto needs a supported ML-DSA, ed25519, rsa or ecdsa384/521 key in ssh_host_keys;
+          ssh_harden_crypto needs a supported ML-DSA, rsa or ecdsa384/521 key in ssh_host_keys;
           ssh_harden_crypto_post_quantum_required needs a supported ML-DSA key
 
+    # Hardened host key algorithms exclude Ed25519 and sshd refuses RSA keys below RequiredRSASize.
     - name: Assert that SSH host key types are supported
       vars:
         _ssh_key_parts: "{{ item | basename | regex_search(ssh_host_key_regex, '\\1', '\\2') }}"
@@ -129,10 +140,13 @@
       ansible.builtin.assert:
         that:
           - "'mldsa' not in item | basename or _ssh_key_type in ssh_mldsa_key_types"
+          - "not ssh_harden_crypto or _ssh_key_type != 'ed25519'"
           - "not ssh_harden_crypto or _ssh_key_type != 'ecdsa' or _ssh_key_parts[1] in ['384', '521']"
+          - "not ssh_harden_crypto or _ssh_key_type != 'rsa' or _ssh_key_parts[1] | int >= ssh_harden_crypto_required_rsa_size | int"
         fail_msg: >-
-          Unsupported host key filename: {{ item }}. ML-DSA types must be discovered by ssh;
-          hardened ECDSA keys must specify 384 or 521 bits
+          Unsupported host key filename: {{ item }}. ML-DSA types must be discovered by ssh; hardened crypto offers
+          no Ed25519 host keys, ECDSA keys must specify 384 or 521 bits and RSA keys at least
+          {{ ssh_harden_crypto_required_rsa_size }} bits
       loop: "{{ ssh_host_keys }}"
 
 # The global known hosts file is written verbatim and ssh silently skips lines it cannot parse,

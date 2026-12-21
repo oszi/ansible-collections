@@ -21,7 +21,7 @@ provisioner:
         ssh_server_disabled: false
         ssh_harden_crypto_post_quantum_required: true
         ssh_host_keys:
-          - /etc/ssh/ssh_host_ed25519_key
+          - /etc/ssh/ssh_host_ecdsa_384_key
           - /etc/ssh/ssh_host_mldsa44_ed25519_key
         ssh_authorized_keys:
           root: "{{ molecule_ssh_public_key }}"
@@ -41,7 +41,7 @@ provisioner:
             mode: "0600"
             owner: root
             group: root
-          - path: /etc/ssh/ssh_host_ed25519_key
+          - path: /etc/ssh/ssh_host_ecdsa_384_key
             mode: "0600"
             owner: root
           - path: /etc/ssh/ssh_host_mldsa44_ed25519_key
@@ -70,7 +70,7 @@ provisioner:
           - cmd: "{{ molecule_ssh_client }} -p 2222 -o HostKeyAlgorithms=ssh-mldsa44-ed25519 tester@127.0.0.1 id -un"
             user: tester
             stdout: tester
-          - cmd: "{{ molecule_ssh_client }} -p 2222 -o HostKeyAlgorithms=ssh-ed25519 tester@127.0.0.1 true"
+          - cmd: "{{ molecule_ssh_client }} -p 2222 -o HostKeyAlgorithms=ecdsa-sha2-nistp384 tester@127.0.0.1 true"
             user: tester
             rc: 255
             stderr_contains: no matching host key type found

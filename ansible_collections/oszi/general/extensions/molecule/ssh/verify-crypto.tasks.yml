@@ -27,7 +27,8 @@
       - "molecule_ssh_crypto.name != 'client' or _ssh_pubkeys.index('rsa-sha2-512') < _ssh_pubkeys.index('rsa-sha2-256')"
       - "molecule_ssh_crypto.name != 'client' or _ssh_pubkeys.index('rsa-sha2-512-cert-v01@openssh.com')
         < _ssh_pubkeys.index('rsa-sha2-256-cert-v01@openssh.com')"
-      - "['ssh-ed25519', 'rsa-sha2-512', 'rsa-sha2-256'] | difference(_ssh_ca) == []"
+      - "['ecdsa-sha2-nistp384', 'ecdsa-sha2-nistp521', 'rsa-sha2-512', 'rsa-sha2-256'] | difference(_ssh_ca) == []"
+      - "_ssh_ca | select('search', 'ed25519') | reject('match', '^ssh-mldsa') is not truthy"
       - "(_ssh_pubkeys + _ssh_ca + _ssh_hostkeys) | intersect(['ssh-rsa', 'ssh-dss']) == []"
       - "(_ssh_pubkeys + _ssh_ca + _ssh_hostkeys) | reject('match',
         '^(ssh-ed25519|ssh-mldsa|rsa-sha2-|ecdsa-sha2-nistp|sk-ssh-ed25519|sk-ecdsa-sha2-nistp)') is not truthy"
@@ -35,7 +36,9 @@
       - "_ssh_hostkeys | select('match', '^(sk-|webauthn-)') is not truthy"
       - "molecule_ssh_crypto.name != 'server' or not _ssh_pq_required or (_ssh_hostkeys is truthy and _ssh_hostkeys
         | reject('match', '^ssh-mldsa') is not truthy)"
-      - "molecule_ssh_crypto.name != 'server' or _ssh_pq_required or 'ssh-ed25519' in _ssh_hostkeys"
+      - "molecule_ssh_crypto.name != 'server' or _ssh_hostkeys | select('match', '^ssh-ed25519') is not truthy"
+      - "molecule_ssh_crypto.name != 'server' or _ssh_pq_required or 'ecdsa-sha2-nistp384' in _ssh_hostkeys"
+      - "molecule_ssh_crypto.name != 'client' or 'ssh-ed25519' in _ssh_hostkeys"
       - "('ssh-mldsa44-ed25519' in _ssh_pubkeys) == ('ssh-mldsa44-ed25519' in molecule_ssh_capabilities['key-sig'])"
       - "('ssh-mldsa44-ed25519' in _ssh_ca) == ('ssh-mldsa44-ed25519' in molecule_ssh_capabilities['sig'])"
     quiet: true

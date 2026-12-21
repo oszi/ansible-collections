@@ -1,0 +1,151 @@
+---
+# Expected algorithm lists of the ssh role for the discovered capabilities (ansible_facts.ssh_algorithms) and the
+# post-quantum switch. Optional algorithms lead their lists only when ssh reports them, the static tails are the
+# policy. Host key algorithms of the server derive from the accepted public keys without hardware keys and Ed25519,
+# and shrink to ML-DSA when post-quantum is required, which also drops the classical key exchange fallbacks.
+molecule_ssh_optional_kex:
+  - mlkem1024nistp384-sha384
+
+molecule_ssh_static_kex:
+  - mlkem768x25519-sha256
+  - sntrup761x25519-sha512
+  - sntrup761x25519-sha512@openssh.com
+
+molecule_ssh_classical_kex:
+  - ecdh-sha2-nistp384
+  - ecdh-sha2-nistp521
+  - diffie-hellman-group16-sha512
+
+molecule_ssh_optional_pubkeys:
+  - ssh-mldsa87-p384-cert
+  - ssh-mldsa87-p384
+  - ssh-mldsa44-ed25519-cert
+  - ssh-mldsa44-ed25519
+  - sk-ecdsa-sha2-nistp384-cert-v01@openssh.com
+  - sk-ecdsa-sha2-nistp384@openssh.com
+
+molecule_ssh_optional_ca:
+  - ssh-mldsa87-p384
+  - ssh-mldsa44-ed25519
+  - sk-ecdsa-sha2-nistp384@openssh.com
+
+molecule_ssh_optional_host_keys:
+  - ssh-mldsa87-p384-cert
+  - ssh-mldsa87-p384
+  - ssh-mldsa44-ed25519-cert
+  - ssh-mldsa44-ed25519
+
+molecule_ssh_static_pubkeys:
+  - ecdsa-sha2-nistp384-cert-v01@openssh.com
+  - ecdsa-sha2-nistp384
+  - ecdsa-sha2-nistp521-cert-v01@openssh.com
+  - ecdsa-sha2-nistp521
+  - sk-ssh-ed25519-cert-v01@openssh.com
+  - sk-ssh-ed25519@openssh.com
+  - ssh-ed25519-cert-v01@openssh.com
+  - ssh-ed25519
+  - rsa-sha2-512-cert-v01@openssh.com
+  - rsa-sha2-512
+  - rsa-sha2-256-cert-v01@openssh.com
+  - rsa-sha2-256
+
+molecule_ssh_static_ca:
+  - ecdsa-sha2-nistp384
+  - ecdsa-sha2-nistp521
+  - rsa-sha2-512
+  - rsa-sha2-256
+
+molecule_ssh_static_host_keys:
+  - ecdsa-sha2-nistp384-cert-v01@openssh.com
+  - ecdsa-sha2-nistp384
+  - ecdsa-sha2-nistp521-cert-v01@openssh.com
+  - ecdsa-sha2-nistp521
+  - rsa-sha2-512-cert-v01@openssh.com
+  - rsa-sha2-512
+  - rsa-sha2-256-cert-v01@openssh.com
+  - rsa-sha2-256
+
+# discovered holds the ssh -Q lists (empty when omitted), expected the derived lists.
+molecule_ssh_algorithm_cases:
+  - name: nothing optional discovered
+    discovered: {}
+    pq_required: false
+    expected:
+      kex: "{{ molecule_ssh_static_kex + molecule_ssh_classical_kex }}"
+      pubkey: "{{ molecule_ssh_static_pubkeys }}"
+      ca: "{{ molecule_ssh_static_ca }}"
+      host_keys: "{{ molecule_ssh_static_host_keys }}"
+      mldsa_key_types: []
+
+  - name: nothing optional discovered with post-quantum required
+    discovered: {}
+    pq_required: true
+    expected:
+      kex: "{{ molecule_ssh_static_kex }}"
+      pubkey: "{{ molecule_ssh_static_pubkeys }}"
+      ca: "{{ molecule_ssh_static_ca }}"
+      host_keys: []
+      mldsa_key_types: []
+
+  - name: every optional algorithm discovered
+    discovered:
+      kex: "{{ molecule_ssh_optional_kex }}"
+      key-plain: [ssh-mldsa87-p384, ssh-mldsa44-ed25519, ssh-ed25519]
+      key-sig: "{{ molecule_ssh_optional_pubkeys }}"
+      sig: "{{ molecule_ssh_optional_ca }}"
+    pq_required: false
+    expected:
+      kex: "{{ molecule_ssh_optional_kex + molecule_ssh_static_kex + molecule_ssh_classical_kex }}"
+      pubkey: "{{ molecule_ssh_optional_pubkeys + molecule_ssh_static_pubkeys }}"
+      ca: "{{ molecule_ssh_optional_ca + molecule_ssh_static_ca }}"
+      host_keys: "{{ molecule_ssh_optional_host_keys + molecule_ssh_static_host_keys }}"
+      mldsa_key_types: [mldsa87-p384, mldsa44-ed25519]
+
+  - name: every optional algorithm discovered with post-quantum required
+    discovered:
+      kex: "{{ molecule_ssh_optional_kex }}"
+      key-plain: [ssh-mldsa87-p384, ssh-mldsa44-ed25519, ssh-ed25519]
+      key-sig: "{{ molecule_ssh_optional_pubkeys }}"
+      sig: "{{ molecule_ssh_optional_ca }}"
+    pq_required: true
+    expected:
+      kex: "{{ molecule_ssh_optional_kex + molecule_ssh_static_kex }}"
+      pubkey: "{{ molecule_ssh_optional_pubkeys + molecule_ssh_static_pubkeys }}"
+      ca: "{{ molecule_ssh_optional_ca + molecule_ssh_static_ca }}"
+      host_keys: "{{ molecule_ssh_optional_host_keys }}"
+      mldsa_key_types: [mldsa87-p384, mldsa44-ed25519]
+
+  - name: ML-DSA-44 discovered without ML-DSA-87 and the security key types
+    discovered:
+      key-plain: [ssh-mldsa44-ed25519, ssh-ed25519]
+      key-sig: [ssh-mldsa44-ed25519-cert, ssh-mldsa44-ed25519]
+      sig: [ssh-mldsa44-ed25519]
+    pq_required: false
+    expected:
+      kex: "{{ molecule_ssh_static_kex + molecule_ssh_classical_kex }}"
+      pubkey: "{{ ['ssh-mldsa44-ed25519-cert', 'ssh-mldsa44-ed25519'] + molecule_ssh_static_pubkeys }}"
+      ca: "{{ ['ssh-mldsa44-ed25519'] + molecule_ssh_static_ca }}"
+      host_keys: "{{ ['ssh-mldsa44-ed25519-cert', 'ssh-mldsa44-ed25519'] + molecule_ssh_static_host_keys }}"
+      mldsa_key_types: [mldsa44-ed25519]
+
+  - name: public key capabilities without the signature capabilities
+    discovered:
+      key-sig: "{{ molecule_ssh_optional_pubkeys }}"
+    pq_required: false
+    expected:
+      kex: "{{ molecule_ssh_static_kex + molecule_ssh_classical_kex }}"
+      pubkey: "{{ molecule_ssh_optional_pubkeys + molecule_ssh_static_pubkeys }}"
+      ca: "{{ molecule_ssh_static_ca }}"
+      host_keys: "{{ molecule_ssh_optional_host_keys + molecule_ssh_static_host_keys }}"
+      mldsa_key_types: []
+
+  - name: signature capabilities without the public key capabilities
+    discovered:
+      sig: "{{ molecule_ssh_optional_ca }}"
+    pq_required: false
+    expected:
+      kex: "{{ molecule_ssh_static_kex + molecule_ssh_classical_kex }}"
+      pubkey: "{{ molecule_ssh_static_pubkeys }}"
+      ca: "{{ molecule_ssh_optional_ca + molecule_ssh_static_ca }}"
+      host_keys: "{{ molecule_ssh_static_host_keys }}"
+      mldsa_key_types: []

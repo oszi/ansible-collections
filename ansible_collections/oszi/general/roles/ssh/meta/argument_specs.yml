@@ -150,6 +150,9 @@ argument_specs:
           - Lines are checked for the known_hosts shape (optional `@cert-authority` or `@revoked` marker, host patterns,
             type, padded base64 key, comment) before the file is written, without the cryptographic checks of ssh-keygen;
             comments and blank lines are allowed alongside the entries
+          - With O(ssh_harden_crypto), host certificates are accepted only from the CA signature algorithms, which
+            exclude Ed25519 and ECDSA P-256; a `Match host` block in O(ssh_client_config_extra) can relax that for
+            single hosts, so `@cert-authority` entries are not checked against the algorithms
           - Adds `GlobalKnownHostsFile /etc/ssh/ssh_known_hosts` before O(ssh_client_config_extra), independently of
             O(ssh_harden_crypto); SSH keeps the first value, so extra settings cannot override this directive
           - Empty values or disabled client configuration omit the directive and leave the known hosts file untouched;
@@ -199,15 +202,16 @@ argument_specs:
           - User key algorithms are ML-DSA, FIDO ECDSA P-384, ECDSA P-384/P-521, FIDO Ed25519, Ed25519 and RSA with
             SHA-512 or SHA-256, including certificate variants; sshd treats the list as a set; the order only picks
             the signature algorithm when the client authenticates with an RSA key
-          - Server host key algorithms are the user key algorithms without security keys; sshd offers only keys loaded
-            from O(ssh_host_keys). A HostCertificate in O(ssh_server_config_extra) is needed to offer a host certificate
-          - The client config removes ECDSA P-256 from the OpenSSH default host key algorithms, so the key types
-            already in known_hosts stay preferred; an explicit list would disable that
-          - User key algorithms and CA signatures accept ECDSA P-384/P-521 but reject P-256, including FIDO ECDSA
-            P-256. The role checks configured authorized key types before applying hardened configuration, including
-            cert-authority entries; issued certificates and keys of unmanaged users cannot be checked
-          - CA signature algorithms are plain signatures from the same families, also accepting RSA with SHA-256
-            as a common certificate-signing default
+          - Server host key algorithms are the user key algorithms without security keys and Ed25519 (and P-256);
+            sshd offers only keys loaded from O(ssh_host_keys). A HostCertificate in O(ssh_server_config_extra)
+            is needed to offer a host certificate
+          - The client config removes ECDSA P-256 (but not Ed25519) from the OpenSSH default host key algorithms, so
+            the key types already in known_hosts stay preferred; an explicit list would disable that
+          - The role checks the key types in O(ssh_authorized_keys) before applying, and its cert-authority entries
+            against the CA signature algorithms; issued certificates and keys of unmanaged users cannot be checked
+          - CA signature algorithms are plain ML-DSA, FIDO ECDSA P-384, ECDSA P-384/P-521 and RSA signatures with
+            SHA-512 or SHA-256. Standalone Ed25519 is excluded for host keys and certificate authorities like standalone
+            Curve25519 key exchange, while Ed25519 user keys and certificates stay accepted
           - Asserts that selected algorithms exclude P-256 and that KEX and server host key selections are nonempty;
             ssh -G and sshd -t validate configuration. Per-host exceptions use O(ssh_client_config_extra)
         type: bool
@@ -217,15 +221,15 @@ argument_specs:
       ssh_harden_crypto_post_quantum_required:
         description:
           - Whether to offer only post-quantum key exchange and host key algorithms in hardened SSH server cryptographic
-            settings; drops classical Diffie-Hellman/ECDH key exchange and Ed25519, RSA and ECDSA host key algorithms
+            settings; drops classical Diffie-Hellman/ECDH key exchange and RSA and ECDSA host key algorithms
           - Requires O(ssh_harden_crypto), supported post-quantum KEX, and a supported ML-DSA key in O(ssh_host_keys).
             Every connecting client, including the Ansible controller, must support the selected algorithms;
             user key algorithms and CA signatures keep the classical types
           - The system-wide SSH client of the host follows the key exchange restriction (public services such as GitHub
             support the hybrids), but keeps accepting classical host keys from other servers
-          - List the ML-DSA host key next to the Ed25519 key for a while before enabling, so clients learn the new host
-            key through `UpdateHostKeys`; verify from a fresh connection, the connectivity check of the role reuses the
-            multiplexed connection of the controller and survives an sshd restart
+          - List the ML-DSA host key next to a classical key for a while before enabling, as the defaults do, so clients
+            learn the new host key through `UpdateHostKeys`; verify from a fresh connection, the connectivity check of
+            the role reuses the multiplexed connection of the controller and survives an sshd restart
           - Fedora and EL clients follow crypto-policies, whose `PubkeyAcceptedAlgorithms` also limits the host key
             algorithms the client proposes; the client crypto drop-in of this role lists `ssh-mldsa44-ed25519`, other
             clients need `PubkeyAcceptedAlgorithms +ssh-mldsa44-ed25519` in their ssh_config or a crypto-policies
@@ -242,10 +246,11 @@ argument_specs:
             not supported as host keys. ML-DSA public key types use ssh-mldsa... and ssh-keygen types use mldsa...
           - RSA filenames must specify 2048, 3072, 4096 or 8192 bits; ECDSA filenames must specify 256, 384 or 521 bits;
             the size may directly follow the type or be separated by a hyphen, underscore or dot
-          - With O(ssh_harden_crypto), ECDSA filenames must specify 384 or 521 bits; RSA 3072 or higher
-          - Defaults include /etc/ssh/ssh_host_mldsa44_ed25519_key when available, followed by Ed25519 and ECDSA P-384
-            unless post-quantum is required. Empty discovery adds no ML-DSA keys; RSA host keys are opt-in; the legacy
-            ECDSA P-256 generated by the distribution is ignored by default
+          - With O(ssh_harden_crypto), ECDSA filenames must specify 384 or 521 bits, RSA 3072 or higher, and Ed25519
+            keys are rejected because the hardened host key algorithms exclude them
+          - Defaults include /etc/ssh/ssh_host_mldsa44_ed25519_key when available, followed by ECDSA P-384 unless
+            post-quantum is required. Empty discovery adds no ML-DSA keys; RSA host keys are opt-in; the ECDSA P-256,
+            Ed25519 and RSA keys generated by the distribution are ignored by default
           - Hostbound publickey authentication includes the host key in the data signed by the client key. Ed25519 keys
             on OpenPGP cards sign the whole message on the card, so large ML-DSA or RSA host keys exceed the card buffer
             and gpg-agent refuses the operation; FIDO -sk keys sign a hash and are unaffected. One possible workaround
