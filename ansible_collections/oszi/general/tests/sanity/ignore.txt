@@ -1,3 +1,6 @@
 extensions/molecule/config.yml symlinks
 roles/libvirt/files/bin/virsh-usb shebang
 roles/libvirt/files/bin/virt-viewer-fzf shebang
+roles/shell/files/bin/find-encrypt-self shebang
+roles/shell/files/bin/json2yaml shebang
+roles/shell/files/bin/yaml2json shebang

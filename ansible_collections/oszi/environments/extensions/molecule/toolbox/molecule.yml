@@ -33,23 +33,7 @@ provisioner:
             mode: "0755"
             owner: root
             group: root
-          - path: /usr/local/bin/find-encrypt-self
-            mode: "0755"
-            owner: root
-            group: root
-          - path: /usr/local/bin/json2yaml
-            mode: "0755"
-            owner: root
-            group: root
-          - path: /usr/local/bin/yaml2json
-            mode: "0755"
-            owner: root
-            group: root
         molecule_verify_commands:
-          - cmd: "echo '{\"a\": [1]}' | json2yaml"
-            stdout: "a:\n- 1"
-          - cmd: "printf 'a:\\n- 1\\n' | yaml2json"
-            stdout: "{\"a\": [1]}"
           - cmd: "ansible-ssh --help"
             stdout_contains: "usage: ansible-ssh"
           # gpg and sq interop on a throwaway key: sq decrypts what gpg encrypted through its gpg-agent backend

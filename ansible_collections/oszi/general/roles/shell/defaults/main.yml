@@ -39,12 +39,14 @@ shell_packages:
   - tmux
   # Become with unprivileged users
   - acl
-  # Git and GnuPG - configured by oszi.general.dotfiles
+  # Git, GnuPG, Sequoia PGP and age - configured by oszi.general.dotfiles
   - "{{ ['git-delta'] if ansible_facts.os_family != 'RedHat'
     or ansible_facts.distribution == 'Fedora' else [] }}"
   - git
   - git-lfs
   - gnupg
+  - "{{ (ansible_facts.os_family == 'RedHat') | ternary('sequoia-sq', 'sq') }}"
+  - age
   # Essential tools
   - bat
   - bc
@@ -57,6 +59,7 @@ shell_packages:
   - less
   - nano  # $EDITOR
   - pinentry-tty
+  - python3-yaml  # yaml2json and json2yaml
   - ripgrep
   - rsync
   - screen

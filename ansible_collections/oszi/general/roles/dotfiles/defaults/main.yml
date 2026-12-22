@@ -63,7 +63,7 @@ dotfiles_sequoia_keyservers: "{{ [dotfiles_gnupg_dirmngr_keyserver] if dotfiles_
 dotfiles_sequoia_config_extra: ""  # Prepended to config.toml; must not redeclare generated tables.
 
 # age recipients (public keys only) for XDG_CONFIG_HOME/age/recipients.txt - nothing is written when empty.
-# Used by find-encrypt-self from oszi.environments.toolbox; post-quantum recipients (age1pq1...) need age 1.3+.
+# Used by find-encrypt-self from oszi.general.shell; post-quantum recipients (age1pq1...) need age 1.3+.
 dotfiles_age_recipients: []
 
 # Absolute path of XDG_CONFIG_HOME - the user environment is unknown to ansible, keep it in sync.

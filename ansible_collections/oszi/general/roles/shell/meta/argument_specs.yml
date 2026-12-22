@@ -6,6 +6,7 @@ argument_specs:
       - Configures system-wide shell environment for Bash, ZSH and POSIX shells
       - Manages aliases, completions, prompts, history, environment variables, PATH and more
       - Installs essential shell tools and utilities
+      - Installs yaml2json, json2yaml and find-encrypt-self in O(shell_local_bin_path)
       - Enforces skeleton files for consistent user shell environments
     author:
       - "David O. (oszi.dev)"
@@ -86,6 +87,7 @@ argument_specs:
       shell_manage_packages:
         description:
           - Whether to install packages in O(shell_packages), disable for immutable systems
+          - Script installation is independent of this setting; provide their dependencies when disabled
         type: bool
         required: false
         default: true
@@ -95,7 +97,7 @@ argument_specs:
           - Nested list of shell and essential utility packages to install when O(shell_manage_packages)
           - Includes important shell packages - bash, bash-completion, zsh, and tmux
           - Includes the acl package required for unprivileged become on Linux
-          - Includes git and gnupg - configured by `oszi.general.dotfiles`, and essential CLI tools
+          - Includes Git, GnuPG, Sequoia PGP and age - configured by `oszi.general.dotfiles`, and essential CLI tools
         type: list
         elements: raw
         required: false

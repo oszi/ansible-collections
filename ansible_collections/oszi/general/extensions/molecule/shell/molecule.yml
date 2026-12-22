@@ -21,6 +21,18 @@ provisioner:
           MOLECULE_SHELL: molecule
         molecule_prepare_packages: [shellcheck]
         molecule_verify_paths:
+          - path: /usr/local/bin/find-encrypt-self
+            mode: "0755"
+            owner: root
+            group: root
+          - path: /usr/local/bin/json2yaml
+            mode: "0755"
+            owner: root
+            group: root
+          - path: /usr/local/bin/yaml2json
+            mode: "0755"
+            owner: root
+            group: root
           - path: /etc/shrc
             mode: "0644"
             owner: root
@@ -102,7 +114,11 @@ provisioner:
           - path: /home/service/.zshrc
             state: absent
         molecule_verify_commands:
-          - cmd: "command -v zsh tmux fzf rg jq delta setfacl"
+          - cmd: "echo '{\"a\": [1]}' | json2yaml"
+            stdout: "a:\n- 1"
+          - cmd: "printf 'a:\\n- 1\\n' | yaml2json"
+            stdout: "{\"a\": [1]}"
+          - cmd: "command -v zsh tmux fzf rg jq delta setfacl git gpg sq age"
           - cmd: "grep -F 'for i in ~/.local/bin ~/bin; do' /root/.profile"
           - cmd: "grep -F /var/lib/flatpak/exports/bin /etc/skel/.profile"
           - cmd: "grep -F /var/lib/flatpak/exports/bin /home/tester/.profile"
@@ -114,4 +130,9 @@ provisioner:
             user: tester
             stdout: "/etc/shrc|nano|10000|molecule"
         molecule_verify_packages:
-          present: [bash, bash-completion, zsh, tmux, acl, git, bat, fzf, ripgrep, jq]
+          present: "{{ molecule_verify_packages_common + molecule_verify_packages_distro }}"
+        molecule_verify_packages_common: [bash, bash-completion, zsh, tmux, acl, git, age, bat, fzf, ripgrep, jq]
+      redhat:
+        molecule_verify_packages_distro: [gnupg2, sequoia-sq, python3-pyyaml]
+      debian:
+        molecule_verify_packages_distro: [gnupg, sq, python3-yaml]

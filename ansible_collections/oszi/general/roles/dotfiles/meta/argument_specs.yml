@@ -7,6 +7,8 @@ argument_specs:
       - Provides built-in templates for GnuPG, Sequoia PGP, Git, XDG user directories, age recipients,
         and supports custom templates
       - Supports rootless mode with a single dotfiles user, or multiple users in rootful mode
+      - Configures Git, GnuPG, Sequoia PGP and age installed by `oszi.general.shell`; standalone use requires
+        providing the packages separately
     author:
       - "David O. (oszi.dev)"
     options:
