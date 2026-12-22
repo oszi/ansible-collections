@@ -47,6 +47,7 @@ class TestSelectionAndMain(TempProjectTestCase):
         self.write(f"{GENERAL}/roles/x/tasks/main.yml")
         self.write(f"{UTILS}/plugins/filter/f.py")
         self.write(f"{UTILS}/tests/unit/plugins/filter/test_f.py")
+        self.write(f"{UTILS}/tests/unit/roles/z/test_z.py")
 
     def select_paths(self, *paths: Path | str, select_all: bool = False):
         return self.script.select_paths([ProjectPath(path) for path in paths], select_all)
@@ -59,10 +60,13 @@ class TestSelectionAndMain(TempProjectTestCase):
             f"{UTILS}/roles/x/library/m.py": both,
             f"{UTILS}/playbooks/filter_plugins/f.py": both,
             f"{UTILS}/tests/unit/plugins/filter/test_f.py": both,
+            f"{UTILS}/roles/z/files/bin/script": both,  # A role with unit tests.
+            f"{UTILS}/roles/z": both,
             f"{UTILS}/tests": both,  # Parent directories of the unit tests.
             str(UTILS): both,
             f"{UTILS}/tests/sanity/ignore.txt": sanity_only,
-            f"{UTILS}/roles/x/tasks/main.yml": sanity_only,
+            f"{UTILS}/roles/x/tasks/main.yml": sanity_only,  # A role without unit tests.
+            f"{UTILS}/roles": sanity_only,
             f"{UTILS}/README.md": sanity_only,
             f"{GENERAL}/plugins/filter/f.py": ({GENERAL}, set()),  # No unit tests.
             "README.md": (set(), set()),

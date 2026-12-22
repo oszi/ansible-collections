@@ -46,7 +46,7 @@ _scripts/run-tests.sh ansible-lint # '[' [--all] [ansible_collections/... ...] [
 
 The ansible-test test runs `ansible-test sanity` and `units` tests of the collections with docker/podman.  
 Without arguments, any change since the previous release selects all sanity tests in its collection.  
-Plugin/module source changes and `tests/unit` also select the full unit test suite in their collection.  
+Plugin/module source changes, `tests/unit/roles/{role}`, and `tests/unit` also select the full unit test suite.  
 Explicit paths use the same rules; collection or unit-test parent directories, or `--all` select both suites.
 ```bash
 _scripts/run-tests.sh ansible-test # '[' [--all] [--sanity] [--units] [ansible_collections/... ...] ']'

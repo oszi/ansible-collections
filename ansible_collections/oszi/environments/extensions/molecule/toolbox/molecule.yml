@@ -52,51 +52,18 @@ provisioner:
             stdout: "{\"a\": [1]}"
           - cmd: "ansible-ssh --help"
             stdout_contains: "usage: ansible-ssh"
-          # The vault client encrypts the password to the given OpenPGP recipients, decrypts it, and refuses
-          # to overwrite an existing password file. The throwaway key is unprotected and lives in the test directory.
-          # sq decrypts the gpg-created file through its gpg-agent backend once it knows the certificate,
-          # and gpg decrypts what sq encrypted to the same fingerprint.
+          # gpg and sq interop on a throwaway key: sq decrypts what gpg encrypted through its gpg-agent backend
+          # once it knows the certificate, and gpg decrypts what sq encrypted. The scripts' logic has unit tests.
           - cmd: >-
               d="$$(mktemp -d)" && export GNUPGHOME="$$d/gnupg" HOME="$$d/home" && mkdir -m 0700 "$$GNUPGHOME" "$$HOME"
               && gpg --batch --quiet --pinentry-mode loopback --passphrase '' --quick-gen-key molecule default default never 2>/dev/null
               && fpr="$$(gpg --batch --with-colons --list-keys molecule | awk -F: '$$1 == "fpr" {print $$10; exit}')"
-              && printf 'molecule\n%s\n\n' "$$fpr" | ansible-vault-id-client --create --vault-id="$$d/example" 2>/dev/null
-              && [ -f "$$d/.vault-id/example.asc" ] && ansible-vault-id-client --vault-id="$$d/example"
-              && ansible-vault-id-client --check --vault-id="$$d/example" | grep -c '@/usr/local/bin/ansible-vault-id-client$$'
-              && ! ansible-vault-id-client --create --vault-id="$$d/example" 2>/dev/null </dev/null
               && gpg --batch --export molecule | sq cert import >/dev/null 2>&1
-              && ANSIBLE_VAULT_OPENPGP=sq ansible-vault-id-client --vault-id="$$d/example"
-              && printf 'sequoia\n%s\n\n' "$$fpr" | ANSIBLE_VAULT_OPENPGP=sq ansible-vault-id-client --create --vault-id="$$d/other" 2>/dev/null
-              && ansible-vault-id-client --vault-id="$$d/other"
-            stdout: "molecule\n1\nmolecule\nsequoia"
-          # find-encrypt-self with age: the identity proves the recipients, the clear text is deleted on confirmation;
-          # an identity that does not match the recipients stops before any file is encrypted, even in an && list.
-          - cmd: >-
-              d="$$(mktemp -d)" && export XDG_CONFIG_HOME="$$d/config" && mkdir -p "$$d/config/age" "$$d/data"
-              && echo molecule > "$$d/data/note.txt" && age-keygen -o "$$d/config/age/identity.txt" 2>/dev/null
-              && age-keygen -y "$$d/config/age/identity.txt" > "$$d/config/age/recipients.txt"
-              && printf 'y\ny\n' | find-encrypt-self --tool age "$$d/data" >/dev/null 2>&1
-              && [ ! -e "$$d/data/note.txt" ] && age -d -i "$$d/config/age/identity.txt" "$$d/data/note.txt.age"
-              && echo other > "$$d/data/other.txt" && age-keygen 2>/dev/null | age-keygen -y > "$$d/config/age/recipients.txt"
-              && rc=0 && { printf 'y\ny\n' | find-encrypt-self --tool age "$$d/data" >/dev/null 2>"$$d/err" || rc=$$?; }
-              && [ "$$rc" -eq 1 ] && [ -f "$$d/data/other.txt" ] && [ ! -e "$$d/data/other.txt.age" ]
-              && grep -c 'does not decrypt' "$$d/err"
-            stdout: "molecule\n1"
-          # find-encrypt-self with gpg (the default) and sq on the same throwaway key: both outputs are OpenPGP
-          # messages the other tool decrypts; sq signs and decrypts through its gpg-agent backend once it knows
-          # the certificate.
-          - cmd: >-
-              d="$$(mktemp -d)" && export GNUPGHOME="$$d/gnupg" HOME="$$d/home" && mkdir -m 0700 "$$GNUPGHOME" "$$HOME"
-              && gpg --batch --quiet --pinentry-mode loopback --passphrase '' --quick-gen-key molecule default default never 2>/dev/null
-              && fpr="$$(gpg --batch --with-colons --list-keys molecule 2>/dev/null | awk -F: '$$1 == "fpr" {print $$10; exit}')"
-              && gpg --batch --export molecule | sq cert import >/dev/null 2>&1 && mkdir -p "$$HOME/.config/sequoia/sq"
-              && printf '[encrypt]\nfor-self = ["%s"]\n[sign]\nsigner-self = ["%s"]\n' "$$fpr" "$$fpr" > "$$HOME/.config/sequoia/sq/config.toml"
-              && mkdir -p "$$d/gpg" "$$d/sq" && echo molecule > "$$d/gpg/note.txt" && echo sequoia > "$$d/sq/note.txt"
-              && printf 'y\ny\n' | find-encrypt-self "$$d/gpg" >/dev/null 2>&1 && [ ! -e "$$d/gpg/note.txt" ]
-              && sq --quiet decrypt "$$d/gpg/note.txt.gpg" 2>/dev/null
-              && printf 'y\ny\n' | find-encrypt-self --tool sq "$$d/sq" >/dev/null 2>&1 && [ ! -e "$$d/sq/note.txt" ]
-              && gpg --batch -q -d -o - -- "$$d/sq/note.txt.gpg" 2>/dev/null
-            stdout: "molecule\nsequoia"
+              && printf 'gpg\n%s\n\n' "$$fpr" | ansible-vault-id-client --create --vault-id="$$d/gpg" 2>/dev/null
+              && ANSIBLE_VAULT_OPENPGP=sq ansible-vault-id-client --vault-id="$$d/gpg"
+              && printf 'sq\n%s\n\n' "$$fpr" | ANSIBLE_VAULT_OPENPGP=sq ansible-vault-id-client --create --vault-id="$$d/sq" 2>/dev/null
+              && ansible-vault-id-client --vault-id="$$d/sq"
+            stdout: "gpg\nsq"
           - cmd: "ansible --version"
             stdout_contains: ansible
           - cmd: "ansible-lint --version"

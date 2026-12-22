@@ -43,8 +43,8 @@ args_parser = ArgumentParser(
     usage="ansible-test.py [--help] [--all] [--sanity] [--units] [PATHS ...]",
     description="Run whole-collection ansible-test suites for changes since the previous release, "
     "for the given paths, or for everything.",
-    epilog="Any collection path selects sanity; plugin/module sources, unit tests or their parent directories "
-    "also select units.",
+    epilog="Any collection path selects sanity; plugin/module sources, roles with unit tests, unit tests or their "
+    "parent directories also select units.",
 )
 
 args_parser.add_argument("--all", help="test everything", action="store_true")
@@ -71,8 +71,24 @@ def is_plugin_target_path(target: Path) -> bool:
     return False
 
 
+def is_unit_tested_role_path(collection: ProjectPath, target: Path) -> bool:
+    """Paths of roles with unit tests under tests/unit/roles/{role}, e.g. the scripts of toolbox."""
+    parts = target.parts
+    return len(parts) >= 2 and parts[0] == "roles" and (collection / UNIT_TESTS_PATH / "roles" / parts[1]).is_dir()
+
+
+def selects_units(collection: ProjectPath, target: Path) -> bool:
+    """Plugin/module sources, roles with unit tests, and the unit tests or their parent directories."""
+    return (collection / UNIT_TESTS_PATH).is_dir() and (
+        is_plugin_target_path(target)
+        or is_unit_tested_role_path(collection, target)
+        or target.is_relative_to(UNIT_TESTS_PATH)
+        or UNIT_TESTS_PATH.is_relative_to(target)
+    )
+
+
 def select_targets(paths: List[ProjectPath], commands: Tuple[str, ...]) -> Dict[str, Set[ProjectPath]]:
-    """Whole collections per suite; sources, unit tests and their parent directories select units."""
+    """Whole collections per suite; see selects_units for the unit test suite."""
     selected: Dict[str, Set[ProjectPath]] = {command: set() for command in commands}
     for path in paths:
         if (collection := path.collection_dir) is None:
@@ -82,15 +98,7 @@ def select_targets(paths: List[ProjectPath], commands: Tuple[str, ...]) -> Dict[
         if "sanity" in selected:
             selected["sanity"].add(collection)
 
-        if (
-            "units" in selected
-            and (collection / UNIT_TESTS_PATH).is_dir()
-            and (
-                is_plugin_target_path(target)
-                or target.is_relative_to(UNIT_TESTS_PATH)
-                or UNIT_TESTS_PATH.is_relative_to(target)
-            )
-        ):
+        if "units" in selected and selects_units(collection, target):
             selected["units"].add(collection)
 
     return selected

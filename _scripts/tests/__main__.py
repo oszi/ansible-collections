@@ -62,7 +62,7 @@ class Phase:
 # Ordered; longest non-exclusive tests first, so they never share a worker.
 TESTS = (
     TestSpec("ansible-lint", all_arg=True),  # ~2m --all
-    TestSpec("ansible-test", all_arg=True),  # ~30s --all
+    TestSpec("ansible-test", all_arg=True),  # ~1m --all
     TestSpec("python"),  # ~10s
     TestSpec("unit-tests"),  # ~3s
     TestSpec("shellcheck"),
