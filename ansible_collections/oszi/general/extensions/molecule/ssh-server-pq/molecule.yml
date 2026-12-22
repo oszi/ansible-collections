@@ -57,6 +57,10 @@ provisioner:
           - name: sshd.socket
             active: inactive
             enabled: disabled
+          - name: sshd-keygen.target
+            load: masked
+            active: inactive
+            enabled: masked
         molecule_verify_commands:
           - cmd: sshd -t
           - cmd: cut -d ' ' -f 1 /etc/ssh/ssh_host_mldsa44_ed25519_key.pub

@@ -32,7 +32,8 @@ provisioner:
           IdentityAgent=none -o ControlMaster=no -o ControlPath=none -o ConnectTimeout=5 -o
           StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=INFO -i
           /home/tester/.ssh/id_ed25519
-        molecule_verify_paths: "{{ molecule_verify_paths_common + molecule_ssh_mldsa_paths }}"
+        molecule_verify_paths: "{{ molecule_verify_paths_common + molecule_ssh_mldsa_paths
+          + molecule_verify_paths_distribution }}"
         molecule_verify_paths_common:
           - path: /etc/ssh/sshd_config
             mode: "0600"
@@ -80,7 +81,7 @@ provisioner:
         molecule_verify_commands: "{{ molecule_verify_commands_common + molecule_verify_commands_optional }}"
         molecule_verify_commands_common:
           # Only the listed host keys are offered, and hardened crypto excludes Ed25519 host keys anyway;
-          # the Ed25519 key the distribution generates is neither listed nor offered.
+          # the Ed25519 key Debian generates at install is neither listed nor offered.
           - cmd: ssh-keyscan -p 2222 -t {{ (['ed25519', 'rsa', 'ecdsa'] + molecule_ssh_mldsa_key_types) | join(',')
               | quote }} 127.0.0.1 2>/dev/null | grep -v '^#' | cut -d ' ' -f 2 | sort -u | paste -sd ,
             stdout: "{{ (['ecdsa-sha2-nistp384', 'ssh-rsa'] + molecule_ssh_mldsa_key_types | map('regex_replace', '^', 'ssh-')
@@ -166,6 +167,15 @@ provisioner:
         molecule_prepare_packages:
           - openssh-clients
           - iproute
+        # The image has no openssh-server; the masked sshd-keygen.target would otherwise generate these keys
+        # before the first sshd start.
+        molecule_verify_paths_distribution:
+          - path: /etc/ssh/ssh_host_ecdsa_key
+            state: absent
+          - path: /etc/ssh/ssh_host_ed25519_key
+            state: absent
+          - path: /etc/ssh/ssh_host_rsa_key
+            state: absent
         molecule_verify_units:
           - name: sshd.service
             active: active
@@ -173,11 +183,17 @@ provisioner:
           - name: sshd.socket
             active: inactive
             enabled: disabled
+          - name: sshd-keygen.target
+            load: masked
+            active: inactive
+            enabled: masked
       debian:
         molecule_ssh_service: ssh
         molecule_prepare_packages:
           - openssh-client
           - iproute2
+        # The package scripts generate the distribution keys at install, before the managed sshd_config exists.
+        molecule_verify_paths_distribution: []
         molecule_verify_units:
           - name: ssh.service
             active: active

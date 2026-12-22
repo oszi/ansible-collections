@@ -101,6 +101,10 @@ ssh_server_package: openssh-server
 ssh_server_service_name: "{{ 'ssh' if ansible_facts.os_family == 'Debian' else 'sshd' }}"
 ssh_server_config_path: /etc/ssh/sshd_config
 
+# Systemd target on RedHat/Fedora that regenerates the missing distribution host keys before every sshd start;
+# empty on Debian, whose package scripts follow the HostKey directives of sshd_config instead.
+ssh_server_keygen_target: "{{ 'sshd-keygen.target' if ansible_facts.os_family == 'RedHat' else '' }}"
+
 # Directory path for authorized_keys files if ssh_authorized_keys_immutable is true.
 ssh_authorized_keys_d_path: "/etc/ssh/authorized_keys.d"
 
