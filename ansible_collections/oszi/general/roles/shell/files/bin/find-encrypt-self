@@ -1,12 +1,10 @@
 #!/bin/bash
-# Encrypts the clear-text files under PATH to self with gpg, sq or age, then offers to delete the clear text.
+# Encrypts the clear-text files given in PATH to self with gpg, sq or age, then offers to delete the clear text.
 # A probe proves that the identity decrypts what is encrypted to self before any file is touched; the tool's
 # exit status is trusted for every file afterwards. Output is written to an exclusively created temporary file
-# next to the clear text and published by an exclusive link, so nothing existing is overwritten or followed;
-# an interrupted temporary file is removed.
-#
-# A backend is three functions: TOOL_init checks its prerequisites and sets `suffix` and `verify`,
-# TOOL_encrypt and TOOL_decrypt are filters from stdin to stdout.
+# next to the clear text and renamed over any previous encrypted output; symlinks are replaced, never followed,
+# and an interrupted temporary file is removed. Protected config directories of GnuPG, Sequoia or age abort
+# the run before encryption, for every backend.
 set -euo pipefail
 
 # Kept in sync with _FIND_ENCRYPTED_REGEX in shrc-functions.sh (oszi.general.shell).
@@ -26,11 +24,33 @@ fail() {
     exit 1
 }
 
-answer_yes() {
-    local answer
-    read -r -p "# $1 [y/N]" answer
-    [[ "$answer" == [Yy]* ]]
-}
+tool=""
+case "${1:-}" in
+    --tool=*) tool="${1#*=}"; shift;;
+    --tool) [ $# -ge 2 ] || exit_with_usage; tool="$2"; shift 2;;
+    -h|--help) exit_with_usage;;
+esac
+
+# Without PATH, find would search the working directory.
+[ $# -gt 0 ] || exit_with_usage
+
+if [ -z "$tool" ]; then
+    if command -v gpg >/dev/null 2>&1; then
+        tool=gpg
+    else
+        tool=sq
+    fi
+fi
+
+case "$tool" in
+    gpg|sq|age) ;;
+    *) fail "unknown tool ${tool}!";;
+esac
+
+command -v "$tool" >/dev/null 2>&1 || fail "${tool} is not installed!"
+
+# A backend is three functions: TOOL_init checks its prerequisites and sets `suffix` and `verify`,
+# TOOL_encrypt and TOOL_decrypt are filters from stdin to stdout.
 
 gpg_init() {
     suffix=gpg
@@ -82,6 +102,8 @@ age_decrypt() {
     age -d -i "$age_identity"
 }
 
+"${tool}_init"
+
 # Runs "$@" once per manifest entry.
 each_in_manifest() {
     local file
@@ -91,40 +113,6 @@ each_in_manifest() {
     done < "$manifest"
 }
 
-# Encrypts $1 to $1.$suffix through a temporary file, which the EXIT trap removes if this is interrupted.
-# ln fails on an existing destination, symlinks included, where mv would replace it.
-encrypt_file() {
-    part="$(mktemp -- "$1.$suffix.XXXXXXXX")" || return 1
-    "${tool}_encrypt" < "$1" > "$part" || return 1
-    ln -T -- "$part" "$1.$suffix" || return 1
-    rm -f -- "$part"
-    part=""
-}
-
-tool=""
-
-case "${1:-}" in
-    --tool=*) tool="${1#*=}"; shift;;
-    --tool) tool="${2:-}"; shift 2;;
-    -h|--help|"") exit_with_usage;;
-esac
-
-if [ -z "$tool" ]; then
-    if command -v gpg >/dev/null 2>&1; then
-        tool=gpg
-    else
-        tool=sq
-    fi
-fi
-
-case "$tool" in
-    gpg|sq|age) ;;
-    *) fail "unknown tool ${tool}!";;
-esac
-
-command -v "$tool" >/dev/null 2>&1 || fail "${tool} is not installed!"
-"${tool}_init"
-
 part=""
 manifest="$(mktemp "${TMPDIR:-/tmp}/${0##*/}.XXXXXXXXXX")"
 trap 'rm -f -- "$manifest" ${part:+"$part"}' EXIT
@@ -132,6 +120,51 @@ trap 'exit 1' HUP INT TERM
 
 find "$@" -type f -not -iregex "$ENCRYPTED_REGEX" -fprint0 "$manifest"
 [ -s "$manifest" ] || fail "no files found!"
+
+# Secret-bearing stores at their default or relocated locations, resolved physically so that a symlinked
+# directory protects its target too. Public certificate stores (pgp.cert.d, SEQUOIA_CERT_STORE) are not protected.
+protected_dirs=(
+    "${GNUPGHOME:-$HOME/.gnupg}"
+    "${XDG_CONFIG_HOME:-$HOME/.config}/age"
+    "${XDG_CONFIG_HOME:-$HOME/.config}/sequoia"
+    "${XDG_DATA_HOME:-$HOME/.local/share}/sequoia"
+)
+
+case "${SEQUOIA_HOME:-}" in
+    ""|default|none) ;;
+    *) protected_dirs+=("$SEQUOIA_HOME");;
+esac
+
+for i in "${!protected_dirs[@]}"; do
+    IFS= read -r -d '' path < <(realpath -mz -- "${protected_dirs[i]}") || fail "cannot resolve protected directory!"
+    protected_dirs[i]="${path%/}/"
+done
+
+# Check both the named path and its symlink target, including directories in backups or other users' homes,
+# against the default locations by name and against the resolved protected_dirs.
+check_protected_file() {
+    local mode path protected
+
+    for mode in -ms -e; do
+        IFS= read -r -d '' path < <(realpath "$mode" -z -- "$1") || fail "cannot resolve selected file: ${1}"
+        case "$path" in
+            */.gnupg/*|*/.config/age/*|*/.config/sequoia/*|*/.local/share/sequoia/*|*/.local/share/pgp.cert.d/*)
+                fail "protected key directory selected: ${1}";;
+        esac
+
+        for protected in "${protected_dirs[@]}"; do
+            [[ "$path" != "$protected"* ]] || fail "protected key directory selected: ${1}"
+        done
+    done
+}
+
+each_in_manifest check_protected_file || exit 1
+
+answer_yes() {
+    local answer
+    read -r -p "# ${1} [y/N]" answer
+    [[ "$answer" == [Yy]* ]]
+}
 
 each_in_manifest printf '%q\n' >&2
 answer_yes "Encrypt the above files to self with ${tool}?" || exit 1
@@ -141,6 +174,15 @@ if (( verify )); then
     decrypted="$(printf '%s' "$probe" | "${tool}_encrypt" | "${tool}_decrypt")" || decrypted=""
     [ "$decrypted" = "$probe" ] || fail "the identity does not decrypt what is encrypted to self, nothing encrypted!"
 fi
+
+# Encrypts $1 to ${1}.$suffix through a temporary file, which the EXIT trap removes if this is interrupted.
+# The rename replaces a previous encrypted output atomically, a symlink itself rather than its target.
+encrypt_file() {
+    part="$(mktemp -- "${1}.$suffix.XXXXXXXX")" || return 1
+    "${tool}_encrypt" < "$1" > "$part" || return 1
+    mv -f -T -- "$part" "${1}.$suffix" || return 1
+    part=""
+}
 
 each_in_manifest encrypt_file || fail "encryption failed, clear-text files kept!"
 

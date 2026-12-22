@@ -24,12 +24,6 @@ if command -v sort >/dev/null 2>&1; then
     alias sort-u-file='_sort_u_file'
 fi
 
-_answer_yes() {
-    printf '# %s [y/N]' "${1:-Answer yes}" >&2
-    read -r answer
-    printf '%s' "$answer" | grep -iq '^Y'
-}
-
 if command -v find >/dev/null 2>&1; then
     _find_latest() {
         find "$@" -type f -printf '%T@\0%p\0' \

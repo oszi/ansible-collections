@@ -88,7 +88,7 @@ def test_check(toolbox, vault_id):
     assert create(toolbox, vault_id).returncode == 0
     result = toolbox.run(SCRIPT, "--check", "--vault-id", str(vault_id))
     assert result.returncode == 0, result.stderr
-    assert result.stdout == f"{vault_id}@{toolbox.BIN_PATH / SCRIPT}\n"
+    assert result.stdout == f"{vault_id}@{toolbox.scripts_path / SCRIPT}\n"
     assert len(toolbox.calls()) == 1  # Checks never decrypt.
 
 

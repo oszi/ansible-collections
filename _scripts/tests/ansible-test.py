@@ -22,6 +22,9 @@ from testlib import (
 
 UNIT_TESTS_PATH = Path("tests") / "unit"
 
+# Test code imported by the unit tests of other collections, e.g. the fake tools of the role script tests.
+SHARED_UNIT_TESTS_PATH = UNIT_TESTS_PATH / "shared"
+
 # Module directories embedded in roles and next to playbooks, besides *_plugins.
 EMBEDDED_PLUGIN_DIRS = ("library", "module_utils")
 
@@ -44,7 +47,7 @@ args_parser = ArgumentParser(
     description="Run whole-collection ansible-test suites for changes since the previous release, "
     "for the given paths, or for everything.",
     epilog="Any collection path selects sanity; plugin/module sources, roles with unit tests, unit tests or their "
-    "parent directories also select units.",
+    "parent directories also select units; shared unit test code selects the units of every collection.",
 )
 
 args_parser.add_argument("--all", help="test everything", action="store_true")
@@ -87,8 +90,12 @@ def selects_units(collection: ProjectPath, target: Path) -> bool:
     )
 
 
+def unit_tested_collections() -> List[ProjectPath]:
+    return [collection for collection in ProjectPath.all_collections() if (collection / UNIT_TESTS_PATH).is_dir()]
+
+
 def select_targets(paths: List[ProjectPath], commands: Tuple[str, ...]) -> Dict[str, Set[ProjectPath]]:
-    """Whole collections per suite; see selects_units for the unit test suite."""
+    """Whole collections per suite; see selects_units for the unit test suite, shared test code selects all units."""
     selected: Dict[str, Set[ProjectPath]] = {command: set() for command in commands}
     for path in paths:
         if (collection := path.collection_dir) is None:
@@ -98,8 +105,11 @@ def select_targets(paths: List[ProjectPath], commands: Tuple[str, ...]) -> Dict[
         if "sanity" in selected:
             selected["sanity"].add(collection)
 
-        if "units" in selected and selects_units(collection, target):
-            selected["units"].add(collection)
+        if "units" in selected:
+            if target.is_relative_to(SHARED_UNIT_TESTS_PATH):
+                selected["units"].update(unit_tested_collections())
+            elif selects_units(collection, target):
+                selected["units"].add(collection)
 
     return selected
 

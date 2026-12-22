@@ -7,6 +7,8 @@ argument_specs:
       - Manages aliases, completions, prompts, history, environment variables, PATH and more
       - Installs essential shell tools and utilities
       - Installs yaml2json, json2yaml and find-encrypt-self in O(shell_local_bin_path)
+      - find-encrypt-self rejects selections containing GnuPG, age or Sequoia configuration or key directories
+        before encryption, regardless of the selected tool; standard and environment-configured locations are protected
       - Enforces skeleton files for consistent user shell environments
     author:
       - "David O. (oszi.dev)"

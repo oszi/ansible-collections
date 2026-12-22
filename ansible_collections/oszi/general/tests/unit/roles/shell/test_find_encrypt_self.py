@@ -1,6 +1,5 @@
 # pylint: disable=line-too-long,missing-function-docstring,missing-module-docstring,redefined-outer-name
 import base64
-import os
 import re
 
 from pathlib import Path
@@ -165,18 +164,128 @@ def test_age_without_recipients(shell_scripts, data, age_env):
     assert not shell_scripts.calls()
 
 
-def test_existing_destination_is_kept(shell_scripts):
+@pytest.mark.parametrize("tool", ["gpg", "sq", "age"])
+@pytest.mark.parametrize(
+    "directory", [".gnupg", ".config/age", ".config/sequoia", ".local/share/sequoia", ".local/share/pgp.cert.d"]
+)
+def test_protected_directories(shell_scripts, data, age_env, tool, directory):
+    key = data / directory / "key"
+    key.parent.mkdir(parents=True)
+    key.write_text("private key fixture\n", encoding="utf-8")
+    before = {name: (data / name).read_bytes() for name in files(data)}
+
+    result = run(shell_scripts, "--tool", tool, str(data), env=age_env)
+    assert result.returncode == 1
+    assert "protected key directory selected" in result.stderr
+    assert not shell_scripts.calls()
+    assert {name: (data / name).read_bytes() for name in files(data)} == before
+
+
+@pytest.mark.parametrize(
+    "variable, subdir",
+    [
+        ("GNUPGHOME", ""),
+        ("XDG_CONFIG_HOME", "age"),
+        ("XDG_CONFIG_HOME", "sequoia"),
+        ("XDG_DATA_HOME", "sequoia"),
+        ("SEQUOIA_HOME", ""),
+    ],
+)
+def test_protected_environment_paths(shell_scripts, data, variable, subdir):
+    directory = data / "custom store\n"
+    key = directory / subdir / "key"
+    key.parent.mkdir(parents=True)
+    key.write_text("private key fixture\n", encoding="utf-8")
+    before = {name: (data / name).read_bytes() for name in files(data)}
+
+    result = run(shell_scripts, str(data), env={variable: str(directory)})
+    assert result.returncode == 1
+    assert "protected key directory selected" in result.stderr
+    assert not shell_scripts.calls()
+    assert {name: (data / name).read_bytes() for name in files(data)} == before
+
+
+# Public certificate stores hold no secrets; sq's home placeholders name no directory.
+@pytest.mark.parametrize(
+    "env", [{"PGP_CERT_D": "{data}/certs"}, {"SEQUOIA_CERT_STORE": "{data}/certs"}, {"SEQUOIA_HOME": "none"}]
+)
+def test_unprotected_environment_paths(shell_scripts, data, env):
+    (data / "certs").mkdir()
+    (data / "certs" / "cert").write_text("public certificate fixture\n", encoding="utf-8")
+    result = run(shell_scripts, str(data), env={key: value.format(data=data) for key, value in env.items()})
+    assert result.returncode == 0, result.stderr
+    assert "certs/cert.gpg" in files(data)
+
+
+def test_age_identity_in_selection(shell_scripts, data, age_env):
+    config = Path(age_env["XDG_CONFIG_HOME"])
+    before = {name: (config / name).read_bytes() for name in files(config)}
+    result = run(shell_scripts, "--tool", "age", str(data), str(config), env=age_env)
+    assert result.returncode == 1
+    assert "protected key directory selected" in result.stderr
+    assert not shell_scripts.calls()
+    assert_untouched(data)
+    assert {name: (config / name).read_bytes() for name in files(config)} == before
+
+
+@pytest.mark.parametrize("link", ["input_directory", "input_file", "protected_directory"])
+def test_protected_symlink_paths(shell_scripts, data, link):
+    protected = shell_scripts.tmp_path / "home" / ".gnupg"
+    protected.parent.mkdir()
+    if link == "protected_directory":
+        directory = data / "keys"
+        directory.mkdir()
+        protected.symlink_to(directory)
+    else:
+        protected.mkdir()
+        directory = protected
+        (data / "alias").symlink_to(directory if link == "input_directory" else directory / "key")
+    key = directory / "key"
+    key.write_text("private key fixture\n", encoding="utf-8")
+
+    result = run(shell_scripts, "-L", str(data))
+    assert result.returncode == 1
+    assert "protected key directory selected" in result.stderr
+    assert not shell_scripts.calls()
+    assert key.read_text(encoding="utf-8") == "private key fixture\n"
+    for name, content in CLEAR_TEXT.items():
+        assert (data / name).read_text(encoding="utf-8") == content
+    assert not temporary_files(data)
+
+
+def test_explicitly_excluded_key_directory(shell_scripts, data):
+    key = data / ".gnupg" / "key"
+    key.parent.mkdir()
+    key.write_text("private key fixture\n", encoding="utf-8")
+    result = run(shell_scripts, str(data), "-not", "-path", "*/.gnupg/*")
+    assert result.returncode == 0, result.stderr
+    assert key.read_text(encoding="utf-8") == "private key fixture\n"
+    assert files(data) == sorted([".gnupg/key", *ENCRYPTED, *(f"{name}.gpg" for name in CLEAR_TEXT)])
+    for name, content in CLEAR_TEXT.items():
+        assert fake_message(data / f"{name}.gpg") == ("SELF", content)
+
+
+def test_protected_path_requires_directory_boundary(shell_scripts, data):
+    result = run(shell_scripts, str(data), env={"GNUPGHOME": str(data / "sub" / "othe")})
+    assert result.returncode == 0, result.stderr
+    assert_encrypted(data, "gpg", "SELF")
+
+
+@pytest.mark.parametrize("previous", ["file", "symlink"])
+def test_existing_destination_is_replaced(shell_scripts, previous):
     data = shell_scripts.tmp_path / "data"
     data.mkdir()
     (data / "note.txt").write_text("molecule\n", encoding="utf-8")
-    (data / "note.txt.gpg").symlink_to("/nonexistent")  # A dangling symlink: mv would follow it, ln refuses.
+    if previous == "file":
+        (data / "note.txt.gpg").write_text("stale ciphertext\n", encoding="utf-8")
+    else:
+        (data / "note.txt.gpg").symlink_to("/nonexistent")  # The symlink is replaced, not followed.
 
     result = run(shell_scripts, str(data))
-    assert result.returncode == 1
-    assert "encryption failed, clear-text files kept" in result.stderr
-    assert files(data) == ["note.txt", "note.txt.gpg"]
-    assert (data / "note.txt").read_text(encoding="utf-8") == "molecule\n"
-    assert os.readlink(data / "note.txt.gpg") == "/nonexistent"
+    assert result.returncode == 0, result.stderr
+    assert files(data) == ["note.txt.gpg"]
+    assert not (data / "note.txt.gpg").is_symlink()
+    assert fake_message(data / "note.txt.gpg") == ("SELF", "molecule\n")
 
 
 def test_encryption_failure_keeps_clear_text(shell_scripts):
@@ -201,11 +310,13 @@ def test_no_files(shell_scripts):
     assert not shell_scripts.calls()
 
 
-@pytest.mark.parametrize("args", [[], ["--help"], ["-h"]])
+# Without PATH, find would search the working directory; a --tool without a value must not swallow the path.
+@pytest.mark.parametrize("args", [[], ["--help"], ["-h"], ["--tool", "gpg"], ["--tool=age"], ["--tool"]])
 def test_usage(shell_scripts, args):
     result = run(shell_scripts, *args)
     assert result.returncode == 2
     assert "[--tool gpg|sq|age] PATH [FIND ARGS ...]" in result.stderr
+    assert not shell_scripts.calls()
 
 
 def test_tool_errors(shell_scripts, data):

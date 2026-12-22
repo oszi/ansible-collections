@@ -78,6 +78,16 @@ class TestSelectionAndMain(TempProjectTestCase):
                 selected = self.script.select_targets([ProjectPath(path)], self.script.COMMANDS)
                 self.assertEqual(selected, {"sanity": sanity_dirs, "units": units_dirs})
 
+    def test_select_targets_shared_unit_test_code(self):
+        environments = ProjectPath(NAMESPACE_PATH, "environments")
+        self.write(f"{environments}/tests/unit/roles/t/test_t.py")
+        for path in (f"{UTILS}/tests/unit/shared/fake_tools.py", f"{UTILS}/tests/unit/shared"):
+            with self.subTest(path=path):
+                selected = self.script.select_targets([ProjectPath(path)], self.script.COMMANDS)
+                self.assertEqual(selected, {"sanity": {UTILS}, "units": {environments, UTILS}})  # Not GENERAL.
+        selected = self.script.select_targets([ProjectPath(f"{UTILS}/tests/unit")], self.script.COMMANDS)
+        self.assertEqual(selected, {"sanity": {UTILS}, "units": {UTILS}})  # Parents select their own units only.
+
     def test_select_targets_commands(self):
         paths = [ProjectPath(f"{UTILS}/plugins/filter/f.py"), ProjectPath(f"{GENERAL}/README.md")]
         self.assertEqual(self.script.select_targets(paths, ("units",)), {"units": {UTILS}})
