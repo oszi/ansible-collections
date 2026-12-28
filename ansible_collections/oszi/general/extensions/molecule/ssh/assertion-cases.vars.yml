@@ -10,14 +10,14 @@ molecule_ssh_placeholder_keys:
   rsa3072: "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQC{{ 'A' * 512 }}="
 
 molecule_ssh_assertion_cases:
-  - name: client-only PQ mode to require hardening
+  - name: client-only post-quantum key exchange to require hardening
     vars:
       ssh_server_disabled: true
       ssh_harden_crypto: false
-      ssh_harden_crypto_post_quantum_required: true
+      ssh_harden_crypto_post_quantum_kex: true
     that:
-      - ansible_failed_task.name == 'Assert prerequisites for post-quantum crypto'
-      - ansible_failed_result.msg == 'ssh_harden_crypto_post_quantum_required needs ssh_harden_crypto'
+      - ansible_failed_task.name == 'Assert prerequisites for post-quantum key exchange'
+      - ansible_failed_result.msg == 'ssh_harden_crypto_post_quantum_kex needs ssh_harden_crypto'
   - name: the AllowUsers lockout assertion to fail without the ansible user
     vars:
       ssh_server_disabled: false
@@ -78,14 +78,6 @@ molecule_ssh_assertion_cases:
       - "'key data is truncated' in ansible_failed_result.msg"
       - "'missing key type: host.example' in ansible_failed_result.msg"
       - "'accepted' not in ansible_failed_result.msg"
-  - name: the hardened crypto assertion to fail with post-quantum required but no ML-DSA host key
-    vars:
-      ssh_harden_crypto_post_quantum_required: true
-      ssh_server_disabled: false
-      ssh_host_keys:
-        - /etc/ssh/ssh_host_ecdsa_384_key
-    that:
-      - ansible_failed_task.name == 'Assert that SSH host keys are present for hardened crypto'
   - name: the host key assertion to fail with an unsized ECDSA host key
     vars:
       ssh_server_disabled: false

@@ -8,7 +8,7 @@
       vars:
         ssh_server_disabled: "{{ molecule_ssh_assertion_case.vars.ssh_server_disabled | default(true) }}"
         ssh_harden_crypto: "{{ molecule_ssh_assertion_case.vars.ssh_harden_crypto | default(true) }}"
-        ssh_harden_crypto_post_quantum_required: "{{ molecule_ssh_assertion_case.vars.ssh_harden_crypto_post_quantum_required
+        ssh_harden_crypto_post_quantum_kex: "{{ molecule_ssh_assertion_case.vars.ssh_harden_crypto_post_quantum_kex
           | default(false) }}"
         ssh_harden_crypto_kex_algos: "{{ molecule_ssh_assertion_case.vars.ssh_harden_crypto_kex_algos
           | default(['mlkem768x25519-sha256']) }}"

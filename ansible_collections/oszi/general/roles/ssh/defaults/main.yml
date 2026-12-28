@@ -51,15 +51,13 @@ ssh_global_known_hosts: ""
 
 # Harden ssh and sshd crypto settings?
 ssh_harden_crypto: true
-# Require supported post-quantum KEX and ML-DSA host key algorithms?
-# The ssh client follows the key exchange restriction, but keeps accepting classical host keys.
-ssh_harden_crypto_post_quantum_required: false
+# Drop the classical key exchange fallbacks on the server and the client?
+ssh_harden_crypto_post_quantum_kex: false
 
 # List of host keys paths - see ssh_host_key_specs and ssh_harden_crypto_host_key_algos:
 ssh_host_keys: "{{ (ssh_mldsa_key_types | default([]) | map('replace', '-', '_')
   | map('regex_replace', '^(.*)$', '/etc/ssh/ssh_host_\\1_key') | list)
-  + (['/etc/ssh/ssh_host_ed25519_key', '/etc/ssh/ssh_host_ecdsa_384_key']
-  if not ssh_harden_crypto_post_quantum_required else []) }}"
+  + ['/etc/ssh/ssh_host_ed25519_key', '/etc/ssh/ssh_host_ecdsa_384_key'] }}"
 
 # List of extra packages besides openssh-server, installed regardless of ssh_server_disabled:
 # Never uninstalled.

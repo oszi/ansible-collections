@@ -5,11 +5,21 @@
 - name: Assert prerequisites for hardened crypto
   when: ssh_client_config_enabled or (not ssh_server_disabled and ssh_server_config_overridable)
   block:
-    - name: Assert prerequisites for post-quantum crypto
+    # The legacy variable also restricted the default host keys to ML-DSA, which is now up to ssh_host_keys.
+    # XXX: remove in the next major release.
+    - name: Assert that the legacy post-quantum variable is not set
       ansible.builtin.assert:
         that:
-          - not ssh_harden_crypto_post_quantum_required or ssh_harden_crypto
-        fail_msg: "ssh_harden_crypto_post_quantum_required needs ssh_harden_crypto"
+          - ssh_harden_crypto_post_quantum_required is undefined
+        fail_msg: >-
+          ssh_harden_crypto_post_quantum_required is replaced by ssh_harden_crypto_post_quantum_kex for the key exchange
+          and ssh_host_keys for ML-DSA-only host keys; remove it from the inventory
+
+    - name: Assert prerequisites for post-quantum key exchange
+      ansible.builtin.assert:
+        that:
+          - not ssh_harden_crypto_post_quantum_kex or ssh_harden_crypto
+        fail_msg: "ssh_harden_crypto_post_quantum_kex needs ssh_harden_crypto"
 
     - name: Assert that there are available algorithms
       when: ssh_harden_crypto
@@ -145,18 +155,15 @@
       ansible.builtin.assert:
         that:
           - "ssh_host_key_specs | selectattr('key_type', 'in', _ssh_host_key_types) is truthy"
-        fail_msg: >-
-          ssh_harden_crypto needs a supported ML-DSA, Ed25519, RSA or ECDSA P-384/P-521 key in ssh_host_keys;
-          ssh_harden_crypto_post_quantum_required needs a supported ML-DSA key
+        fail_msg: "ssh_harden_crypto needs a supported ML-DSA, Ed25519, RSA or ECDSA P-384/P-521 key in ssh_host_keys"
 
     # Hardened host key algorithms exclude P-256, and sshd refuses RSA keys below RequiredRSASize.
-    # With post-quantum required, classical keys may stay configured for later use, but sshd never offers them.
     - name: Assert that SSH host key types are supported
       when: ssh_harden_crypto
       vars:
         _ssh_host_key_types: "{{ ssh_harden_crypto_host_key_algos | flatten | map('oszi.utils.ssh_algorithm_key_type') }}"
-        _ssh_excluded_host_keys: "{{ [] if ssh_harden_crypto_post_quantum_required
-          else ssh_host_key_specs | rejectattr('key_type', 'in', _ssh_host_key_types) | map(attribute='path') }}"
+        _ssh_excluded_host_keys: "{{ ssh_host_key_specs | rejectattr('key_type', 'in', _ssh_host_key_types)
+          | map(attribute='path') }}"
         _ssh_small_rsa_host_keys: "{{ ssh_host_key_specs | selectattr('type', 'equalto', 'rsa')
           | selectattr('bits', 'lt', ssh_harden_crypto_required_rsa_size | int) | map(attribute='path') }}"
       ansible.builtin.assert:

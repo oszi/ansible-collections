@@ -43,7 +43,7 @@
         ansible_facts:
           ssh_algorithms: "{{ {'kex': [], 'key-plain': [], 'key-sig': [], 'sig': []}
             | combine(molecule_ssh_algorithm_case.discovered) }}"
-        ssh_harden_crypto_post_quantum_required: "{{ molecule_ssh_algorithm_case.pq_required }}"
+        ssh_harden_crypto_post_quantum_kex: "{{ molecule_ssh_algorithm_case.pq_kex }}"
         _ssh_derived:
           kex: "{{ ssh_harden_crypto_kex_algos | flatten }}"
           pubkey: "{{ ssh_harden_crypto_pubkey_accepted_algos | flatten }}"

@@ -30,9 +30,8 @@ ssh_harden_crypto_kex_algos:
   # DH group 16 (OpenSSH 7.3+) is the fallback shared with servers hardened without NIST curves, and makes
   # /etc/ssh/moduli irrelevant; ECDH P-384/P-521 are the ones every modern client knows (OpenSSH 5.7+).
   - "{{ ['ecdh-sha2-nistp384', 'ecdh-sha2-nistp521', 'diffie-hellman-group16-sha512']
-    if not ssh_harden_crypto_post_quantum_required else [] }}"
+    if not ssh_harden_crypto_post_quantum_kex else [] }}"
 
-# User keys retain the classical algorithms even when PQ is required for KEX and server host keys.
 # sshd treats PubkeyAcceptedAlgorithms and HostKeyAlgorithms as sets; the order only decides which RSA signature
 # algorithm the client drop-in uses for RSA identities: SHA-512 first, like the OpenSSH default.
 ssh_harden_crypto_pubkey_accepted_algos:
@@ -64,9 +63,7 @@ ssh_harden_crypto_pubkey_accepted_algos:
 ssh_client_host_key_algos: ["-ecdsa-sha2-nistp256*,sk-*,webauthn-*"]
 
 # Hardware keys cannot be host keys. sshd only offers keys loaded through HostKey/HostCertificate.
-ssh_harden_crypto_host_key_algos: "{{ ssh_harden_crypto_pubkey_accepted_algos | flatten
-  | select('match', '^ssh-mldsa') | list if ssh_harden_crypto_post_quantum_required
-  else ssh_harden_crypto_pubkey_accepted_algos | flatten | reject('match', '^sk-') | list }}"
+ssh_harden_crypto_host_key_algos: "{{ ssh_harden_crypto_pubkey_accepted_algos | flatten | reject('match', '^sk-') | list }}"
 
 # CA signatures use plain signatures rather than certificate algorithms (RequiredRSASize applies).
 ssh_harden_crypto_ca_signature_algos:

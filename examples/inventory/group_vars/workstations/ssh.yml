@@ -10,8 +10,11 @@ ssh_allow_users: ["david", "borgbackup@192.0.2.10"]
 # ssh_allow_groups: ["ssh-users"]
 
 ssh_harden_crypto: true
-# Enable once all clients, the controller included, support ML-KEM and ML-DSA and have learned the ML-DSA host key.
-ssh_harden_crypto_post_quantum_required: false
+# Enable once all clients, the controller included, support ML-KEM or SNTRUP hybrid key exchange.
+ssh_harden_crypto_post_quantum_kex: false
+
+# Post-quantum host keys only, once all clients support ML-DSA and have learned the ML-DSA host key.
+# ssh_host_keys: ["/etc/ssh/ssh_host_mldsa44_ed25519_key"]
 
 ssh_authorized_keys:
   david: |-
