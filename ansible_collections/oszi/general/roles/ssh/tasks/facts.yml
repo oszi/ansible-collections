@@ -17,3 +17,22 @@
           | selectattr('stdout_lines', 'defined')
           | items2dict(key_name='item', value_name='stdout_lines')) }}
     cacheable: true
+
+# A looped getent keeps only the last item's facts, hence the registered results.
+- name: Look up the SSH authorized users' passwd entries
+  when: ssh_authorized_keys_enabled
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ item }}"
+    # Missing users are asserted in normal runs; check mode may only have simulated their creation.
+    fail_key: false
+  loop: "{{ ssh_authorized_keys.keys() }}"
+  register: _ssh_authorized_keys_passwd_result
+
+# Missing users have null entries; home-directory tasks skip them in check mode before becoming the user.
+- name: Export SSH authorized key user facts
+  when: ssh_authorized_keys_enabled
+  ansible.builtin.set_fact:
+    ssh_authorized_keys_passwd: "{{ _ssh_authorized_keys_passwd_result.results
+      | map(attribute='ansible_facts.getent_passwd') | combine }}"
+    cacheable: true

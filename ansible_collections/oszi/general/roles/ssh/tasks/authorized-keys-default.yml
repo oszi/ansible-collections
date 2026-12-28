@@ -1,8 +1,12 @@
 ---
 # Users retain their existing authorized keys, no need to check lockout conditions.
 # ansible.posix.authorized_key validates keys, validation is skipped in asserts.
+# Become isolates users' home directories: root would follow a symlinked ~/.ssh.
 
 - name: Manage SSH authorized_keys files (default paths)
+  when: ansible_facts.ssh_authorized_keys_passwd[item.key] is not none
+  become: true
+  become_user: "{{ item.key }}"
   ansible.posix.authorized_key:
     user: "{{ item.key }}"
     key: "{{ item.value }}"

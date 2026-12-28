@@ -45,8 +45,12 @@ argument_specs:
             known option names and quoting, a key type matching the decoded key data, complete key data and no second
             key in the comment, without cryptographic checks; comments and blank lines are allowed
           - When O(ssh_authorized_keys_exclusive) is true, the values are written verbatim, so every key type the server
-            accepts works, such as `ssh-mldsa44-ed25519` on OpenSSH 10.6+; uses `become_user` to isolate user home
-            directories; when false, ansible.posix.authorized_key merges the keys and rejects key types it does not know
+            accepts works, such as `ssh-mldsa44-ed25519` on OpenSSH 10.6+; when false, ansible.posix.authorized_key
+            merges the keys and rejects key types it does not know
+          - Files in user home directories are written and removed with `become_user` to isolate user home directories,
+            so a symlinked `~/.ssh` cannot redirect them to the files of another user
+          - In check mode, home-directory tasks are skipped for users that do not exist yet; normal runs require
+            all configured users to exist when O(ssh_authorized_keys_enabled) is true
           - |-
             Advanced example with multiple keys and restrictions:
             ```yaml
@@ -84,6 +88,10 @@ argument_specs:
         description:
           - Whether to override the distribution-provided sshd_config when O(ssh_server_disabled) is false
           - When true, the role manages /etc/ssh/sshd_config, set to false to only manage the rest of the configuration
+          - The managed sshd_config does not include /etc/ssh/sshd_config.d, so drop-ins of the distribution and other
+            packages, such as cloud-init, are ignored; on RedHat/Fedora this includes the crypto-policies drop-in,
+            so with O(ssh_harden_crypto) false sshd uses the OpenSSH built-in algorithm defaults rather than the
+            system crypto policy. Use O(ssh_server_config_extra) for additional settings
         type: bool
         required: false
         default: true

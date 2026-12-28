@@ -10,6 +10,8 @@
     - assertion-cases.vars.yml
   tasks:
     - name: Query algorithms without an ssh executable
+      vars:
+        ssh_authorized_keys_enabled: false
       ansible.builtin.include_role:
         name: oszi.general.ssh
         tasks_from: facts
@@ -21,6 +23,14 @@
       ansible.builtin.assert:
         that:
           - "ansible_facts.ssh_algorithms == {'kex': [], 'key-plain': [], 'key-sig': [], 'sig': []}"
+
+    # Isolate the cases from the host's passwd database: only root and tester exist.
+    - name: Set placeholder passwd entries of the authorized users
+      ansible.builtin.set_fact:
+        ssh_authorized_keys_passwd:
+          root: [x, "0", "0", root, /root, /bin/bash]
+          tester: [x, "1000", "1000", tester, /home/tester, /bin/bash]
+        cacheable: true
 
     - name: Accept empty discovery when SSH configuration is disabled
       ansible.builtin.include_role:
@@ -64,6 +74,7 @@
       vars:
         # Isolate validation cases from the empty discovery facts and the host's SSH version.
         ansible_facts:
+          ssh_authorized_keys_passwd: "{{ hostvars[inventory_hostname].ansible_facts.ssh_authorized_keys_passwd }}"
           ssh_algorithms:
             kex:
               - mlkem768x25519-sha256

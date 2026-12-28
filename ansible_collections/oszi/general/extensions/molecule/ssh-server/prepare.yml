@@ -37,6 +37,22 @@
         creates: "/home/tester/.ssh/id_ed25519"
       no_log: true
 
+    # The 2048-bit key is below RequiredRSASize; the server must refuse it even when authorized.
+    - name: Generate the RSA client keys inside the container
+      become: true
+      become_user: tester
+      ansible.builtin.command:
+        argv: [ssh-keygen, -q, -t, rsa, -b, "{{ item.bits }}", -N, "", -C, molecule-rsa, -f, "{{ item.path }}"]
+        creates: "{{ item.path }}"
+      loop:
+        - path: /home/tester/.ssh/id_rsa
+          bits: 3072
+        - path: /home/tester/.ssh/id_rsa_2048
+          bits: 2048
+      loop_control:
+        label: "{{ item.path }}"
+      no_log: true
+
     - name: Query the supported key types
       ansible.builtin.command:
         cmd: "ssh -Q key"

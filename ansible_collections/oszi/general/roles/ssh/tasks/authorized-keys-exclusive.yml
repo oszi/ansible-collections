@@ -4,6 +4,7 @@
 # Become isolates users' home directories and defines the primary owner and group.
 
 - name: Ensure the users' .ssh directories exist
+  when: ansible_facts.ssh_authorized_keys_passwd[item] is not none
   become: true
   become_user: "{{ item }}"
   ansible.builtin.file:
@@ -14,6 +15,7 @@
   loop: "{{ ssh_authorized_keys.keys() }}"
 
 - name: Write SSH authorized_keys files (exclusive, default paths)
+  when: ansible_facts.ssh_authorized_keys_passwd[item.key] is not none
   become: true
   become_user: "{{ item.key }}"
   ansible.builtin.copy:

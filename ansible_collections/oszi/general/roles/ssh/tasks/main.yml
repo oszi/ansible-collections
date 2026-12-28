@@ -9,7 +9,7 @@
         name: "{{ ssh_extra_packages | flatten }}"
         state: "present"
 
-    - name: Import SSH algorithm facts tasks
+    - name: Import SSH facts tasks
       ansible.builtin.import_tasks:
         file: facts.yml
       tags: [always]

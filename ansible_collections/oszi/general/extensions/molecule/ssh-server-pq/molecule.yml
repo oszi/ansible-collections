@@ -74,6 +74,14 @@ provisioner:
             user: tester
             rc: 255
             stderr_contains: no matching host key type found
+          - cmd: "{{ molecule_ssh_client }} -p 2222 -o KexAlgorithms=ecdh-sha2-nistp384 tester@127.0.0.1 true"
+            user: tester
+            rc: 255
+            stderr_contains: no matching key exchange method found
+          - cmd: "{{ molecule_ssh_client }} -p 2222 -o KexAlgorithms=ecdh-sha2-nistp521 tester@127.0.0.1 true"
+            user: tester
+            rc: 255
+            stderr_contains: no matching key exchange method found
           - cmd: "{{ molecule_ssh_client }} -p 2222 -o KexAlgorithms=diffie-hellman-group16-sha512 tester@127.0.0.1 true"
             user: tester
             rc: 255

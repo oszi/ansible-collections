@@ -1,3 +1,17 @@
 ---
 - name: Import the shared prepare playbook
   ansible.builtin.import_playbook: oszi.utils.molecule.prepare
+
+# The shared playbook creates seed directories root-owned; the role writes as the user, like a real home.
+- name: Prepare the seeded SSH directory
+  hosts: all
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Set ownership of the seeded SSH directory
+      ansible.builtin.file:
+        path: /home/tester/.ssh
+        state: directory
+        owner: tester
+        group: tester
+        mode: "0700"

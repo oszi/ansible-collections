@@ -39,6 +39,15 @@ molecule_ssh_assertion_cases:
       ssh_authorized_keys_immutable: true
     that:
       - ansible_failed_task.name == 'Assert prerequisites for immutable authorized_keys'
+  - name: the authorized keys of a missing user to fail before configuration
+    vars:
+      ssh_server_disabled: false
+      ssh_authorized_keys:
+        root: "{{ molecule_ssh_placeholder_key }} placeholder"
+        molecule-missing: "{{ molecule_ssh_placeholder_key }} placeholder"
+    that:
+      - ansible_failed_task.name == 'Assert that the users with authorized keys exist'
+      - "'molecule-missing' in ansible_failed_result.msg"
   - name: the empty authorized keys assertion to fail with a blank value
     vars:
       ssh_server_disabled: false

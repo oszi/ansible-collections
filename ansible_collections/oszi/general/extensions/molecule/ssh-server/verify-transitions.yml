@@ -91,7 +91,25 @@
           loop:
             - /root/molecule_ca.pub
             - /root/molecule_replacement.pub
+            - /home/tester/.ssh/id_rsa_2048.pub
           register: _ssh_transition_public_keys
+
+        # Added behind the role, whose asserts reject RSA keys below RequiredRSASize under hardened crypto.
+        - name: Authorize the small RSA key outside the role
+          ansible.builtin.lineinfile:
+            path: /etc/ssh/authorized_keys.d/tester
+            line: "{{ _ssh_transition_public_keys.results[2].content | b64decode | trim }}"
+
+        # The client minimum is lowered so the refusal comes from the server.
+        - name: Reject the authorized small RSA key under hardened crypto
+          become: true
+          become_user: tester
+          ansible.builtin.command:
+            cmd: "{{ molecule_ssh_client | replace('/home/tester/.ssh/id_ed25519', '/home/tester/.ssh/id_rsa_2048') }}
+              -p 2222 -o RequiredRSASize=1024 tester@127.0.0.1 true"
+          register: _ssh_small_rsa_rejection
+          changed_when: false
+          failed_when: "_ssh_small_rsa_rejection.rc != 255 or 'Permission denied' not in _ssh_small_rsa_rejection.stderr"
 
         - name: Configure host and user certificate trust
           ansible.builtin.include_role:
@@ -139,6 +157,11 @@
             ssh_harden_crypto: false
             ssh_authorized_keys_immutable: false
             ssh_allow_groups: [root, tester]
+            ssh_authorized_keys:
+              root: "{{ molecule_ssh_public_key }}"
+              tester: |-
+                {{ molecule_ssh_public_key }}
+                {{ _ssh_transition_public_keys.results[2].content | b64decode | trim }}
 
         - name: Read the server configuration without crypto hardening
           ansible.builtin.slurp:
@@ -162,6 +185,17 @@
           register: _ssh_home_login
           changed_when: false
           failed_when: _ssh_home_login.rc != 0 or _ssh_home_login.stdout != 'tester'
+
+        # The same key the hardened server refused, so that refusal was due to RequiredRSASize.
+        - name: Authenticate using the small RSA key without crypto hardening
+          become: true
+          become_user: tester
+          ansible.builtin.command:
+            cmd: "{{ molecule_ssh_client | replace('/home/tester/.ssh/id_ed25519', '/home/tester/.ssh/id_rsa_2048') }}
+              -p 2222 -o RequiredRSASize=1024 tester@127.0.0.1 id -un"
+          register: _ssh_small_rsa_login
+          changed_when: false
+          failed_when: _ssh_small_rsa_login.rc != 0 or _ssh_small_rsa_login.stdout != 'tester'
 
         # intruder has a valid home-directory key and is in AllowUsers, but its group is excluded.
         - name: Reject a user excluded by AllowGroups

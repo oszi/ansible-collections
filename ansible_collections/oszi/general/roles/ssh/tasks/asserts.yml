@@ -57,6 +57,17 @@
           - "ssh_authorized_keys.values() | map('trim') | reject('truthy') is not truthy"
         fail_msg: "Empty values in ssh_authorized_keys would lock the users out"
 
+    # Home-directory tasks become the users, and immutable files take their primary groups.
+    - name: Assert that the users with authorized keys exist
+      when: not ansible_check_mode
+      vars:
+        _ssh_missing_users: "{{ ssh_authorized_keys.keys() | reject('in', ansible_facts.ssh_authorized_keys_passwd
+          | dict2items | selectattr('value') | map(attribute='key')) }}"
+      ansible.builtin.assert:
+        that:
+          - "_ssh_missing_users is not truthy"
+        fail_msg: "ssh_authorized_keys has users that do not exist: {{ _ssh_missing_users | join(', ') }}"
+
     - name: Assert prerequisites for immutable authorized_keys
       when: ssh_authorized_keys_immutable
       ansible.builtin.assert:

@@ -19,6 +19,7 @@ provisioner:
           tester: |-
             {{ molecule_ssh_public_key }}
             {{ molecule_ssh_public_key_mldsa }}
+            {{ molecule_ssh_public_key_rsa }}
           outsider: "{{ molecule_ssh_public_key }}"
         ssh_allow_users:
           - root
@@ -152,13 +153,21 @@ provisioner:
           - cmd: "{{ molecule_ssh_client }} -p 2222 -o HostKeyAlgorithms=rsa-sha2-256 tester@127.0.0.1 id -un"
             user: tester
             stdout: tester
+          - cmd: "{{ molecule_ssh_client | replace('/home/tester/.ssh/id_ed25519', '/home/tester/.ssh/id_rsa') }} -p 2222
+              -o PubkeyAcceptedAlgorithms=rsa-sha2-512 tester@127.0.0.1 id -un"
+            user: tester
+            stdout: tester
+          - cmd: "{{ molecule_ssh_client | replace('/home/tester/.ssh/id_ed25519', '/home/tester/.ssh/id_rsa') }} -p 2222
+              -o PubkeyAcceptedAlgorithms=rsa-sha2-256 tester@127.0.0.1 id -un"
+            user: tester
+            stdout: tester
           - cmd: "{{ molecule_ssh_client }} -p 2222 -o HostKeyAlgorithms=ssh-ed25519-cert-v01@openssh.com tester@127.0.0.1
               true"
             user: tester
             rc: 255
             stderr_contains: no matching host key type found
           - cmd: grep -cvE '^[[:space:]]*(#|$$)' /etc/ssh/authorized_keys.d/tester
-            stdout: "{{ (1 + ('mldsa44-ed25519' in molecule_ssh_mldsa_key_types) | int) | string }}"
+            stdout: "{{ (2 + ('mldsa44-ed25519' in molecule_ssh_mldsa_key_types) | int) | string }}"
           - cmd: ss -H -ltn 'sport = :22'
             stdout: ""
         molecule_ssh_server: true

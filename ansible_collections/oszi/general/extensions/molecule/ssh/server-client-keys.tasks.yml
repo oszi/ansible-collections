@@ -9,19 +9,27 @@
     src: /home/tester/.ssh/id_ed25519.pub
   register: _ssh_server_public_key_result
 
-- name: Stat the ML-DSA public key
+# Optional keys: ML-DSA needs OpenSSH 10.6+, and only some scenarios generate an RSA key.
+- name: Stat the optional public keys
   ansible.builtin.stat:
-    path: /home/tester/.ssh/id_mldsa44_ed25519.pub
-  register: _ssh_server_public_key_mldsa_stat
+    path: "/home/tester/.ssh/{{ item }}.pub"
+  loop: [id_mldsa44_ed25519, id_rsa]
+  register: _ssh_server_optional_key_stat
 
-- name: Read the ML-DSA public key
-  when: _ssh_server_public_key_mldsa_stat.stat.exists
+- name: Read the optional public keys
+  when: item.stat.exists
   ansible.builtin.slurp:
-    src: /home/tester/.ssh/id_mldsa44_ed25519.pub
-  register: _ssh_server_public_key_mldsa_result
+    src: "{{ item.stat.path }}"
+  loop: "{{ _ssh_server_optional_key_stat.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  register: _ssh_server_optional_key_result
 
 - name: Set the public key facts
+  vars:
+    _ssh_optional_keys: "{{ _ssh_server_optional_key_result.results
+      | map(attribute='content', default='') | map('b64decode') | map('trim') }}"
   ansible.builtin.set_fact:
     molecule_ssh_public_key: "{{ _ssh_server_public_key_result.content | b64decode | trim }}"
-    molecule_ssh_public_key_mldsa: "{{ _ssh_server_public_key_mldsa_result.content | b64decode | trim if _ssh_server_public_key_mldsa_stat.stat.exists
-      else '' }}"
+    molecule_ssh_public_key_mldsa: "{{ _ssh_optional_keys[0] }}"
+    molecule_ssh_public_key_rsa: "{{ _ssh_optional_keys[1] }}"

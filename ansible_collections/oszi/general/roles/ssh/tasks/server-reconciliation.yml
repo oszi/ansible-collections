@@ -39,8 +39,13 @@
   failed_when: "_ssh_sshd_service_result.failed
     and not (ssh_server_disabled and _ssh_sshd_service_result.msg.startswith('Could not find '))"
 
+# Become isolates users' home directories: root would follow a symlinked ~/.ssh.
 - name: Ensure obsolete home-dir relative authorized_keys files are absent
-  when: ssh_authorized_keys_enabled and ssh_authorized_keys_immutable
+  when:
+    - ssh_authorized_keys_enabled and ssh_authorized_keys_immutable
+    - ansible_facts.ssh_authorized_keys_passwd[item] is not none
+  become: true
+  become_user: "{{ item }}"
   ansible.builtin.file:
     path: "~{{ item }}/.ssh/authorized_keys"
     state: "absent"
