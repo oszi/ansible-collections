@@ -93,13 +93,14 @@
             # {{ molecule_ssh_placeholder_keys.ecdsa256 }} retired-key
               # restrict {{ molecule_ssh_placeholder_keys.ecdsa384 }} retired-key
 
-    - name: Accept supported certificate authorities with different option positions and Ed25519 user keys
+    - name: Accept supported host keys and certificate authorities, including Ed25519, with different option positions
       ansible.builtin.include_role:
         name: oszi.general.ssh
         tasks_from: asserts
       vars:
         ssh_server_disabled: false
         ssh_host_keys:
+          - /etc/ssh/ssh_host_ed25519_key
           - /etc/ssh/ssh_host_ecdsa_384_key
           - /etc/ssh/ecdsa_521
         ssh_authorized_keys:
@@ -107,6 +108,8 @@
             {{ molecule_ssh_placeholder_key }} placeholder
             command="echo ignored,cert-authority",restrict {{ molecule_ssh_placeholder_key }} placeholder
             environment="NAME=cert-authority" {{ molecule_ssh_placeholder_keys.sk_ed25519 }} placeholder
+            cert-authority {{ molecule_ssh_placeholder_key }} placeholder
+            restrict,cert-authority,command="echo text" {{ molecule_ssh_placeholder_keys.sk_ed25519 }} placeholder
             cert-authority {{ molecule_ssh_placeholder_keys.ecdsa384 }} placeholder
             {{ molecule_ssh_placeholder_keys.ecdsa384 }} placeholder
             cert-authority {{ molecule_ssh_placeholder_keys.ecdsa521 }} placeholder

@@ -58,7 +58,8 @@ ssh_harden_crypto_post_quantum_required: false
 # List of host keys paths - see ssh_host_key_specs and ssh_harden_crypto_host_key_algos:
 ssh_host_keys: "{{ (ssh_mldsa_key_types | default([]) | map('replace', '-', '_')
   | map('regex_replace', '^(.*)$', '/etc/ssh/ssh_host_\\1_key') | list)
-  + (['/etc/ssh/ssh_host_ecdsa_384_key'] if not ssh_harden_crypto_post_quantum_required else []) }}"
+  + (['/etc/ssh/ssh_host_ed25519_key', '/etc/ssh/ssh_host_ecdsa_384_key']
+  if not ssh_harden_crypto_post_quantum_required else []) }}"
 
 # List of extra packages besides openssh-server, installed regardless of ssh_server_disabled:
 # Never uninstalled.

@@ -25,8 +25,8 @@ provisioner:
           - tester
           - intruder
         molecule_ssh_expected_allow_users: "{{ ssh_allow_users }}"
-        molecule_ssh_expected_host_keys: "{{ ['/etc/ssh/ssh_host_ecdsa_384_key', '/etc/ssh/ssh_host_rsa_4096_key']
-          + molecule_ssh_mldsa_host_keys }}"
+        molecule_ssh_expected_host_keys: "{{ ['/etc/ssh/ssh_host_ed25519_key', '/etc/ssh/ssh_host_ecdsa_384_key',
+          '/etc/ssh/ssh_host_rsa_4096_key'] + molecule_ssh_mldsa_host_keys }}"
         # Negotiation-failure assertions require diagnostics logged at INFO.
         molecule_ssh_client: ssh -F /etc/ssh/ssh_config -o BatchMode=yes -o IdentitiesOnly=yes -o
           IdentityAgent=none -o ControlMaster=no -o ControlPath=none -o ConnectTimeout=5 -o
@@ -39,6 +39,12 @@ provisioner:
             mode: "0600"
             owner: root
             group: root
+          - path: /etc/ssh/ssh_host_ed25519_key
+            mode: "0600"
+            owner: root
+          - path: /etc/ssh/ssh_host_ed25519_key.pub
+            mode: "0644"
+            owner: root
           - path: /etc/ssh/ssh_host_ecdsa_384_key
             mode: "0600"
             owner: root
@@ -80,12 +86,11 @@ provisioner:
             group: intruder
         molecule_verify_commands: "{{ molecule_verify_commands_common + molecule_verify_commands_optional }}"
         molecule_verify_commands_common:
-          # Only the listed host keys are offered, and hardened crypto excludes Ed25519 host keys anyway;
-          # the Ed25519 key Debian generates at install is neither listed nor offered.
+          # Only the listed host keys are offered; the P-256 key Debian generates at install is neither listed nor offered.
           - cmd: ssh-keyscan -p 2222 -t {{ (['ed25519', 'rsa', 'ecdsa'] + molecule_ssh_mldsa_key_types) | join(',')
               | quote }} 127.0.0.1 2>/dev/null | grep -v '^#' | cut -d ' ' -f 2 | sort -u | paste -sd ,
-            stdout: "{{ (['ecdsa-sha2-nistp384', 'ssh-rsa'] + molecule_ssh_mldsa_key_types | map('regex_replace', '^', 'ssh-')
-              | list) | sort | join(',') }}"
+            stdout: "{{ (['ssh-ed25519', 'ecdsa-sha2-nistp384', 'ssh-rsa'] + molecule_ssh_mldsa_key_types
+              | map('regex_replace', '^', 'ssh-') | list) | sort | join(',') }}"
           - cmd: sshd -t
           - cmd: ssh-keygen -lf /etc/ssh/ssh_host_ecdsa_384_key.pub | cut -d ' ' -f 1
             stdout: "384"
@@ -129,10 +134,15 @@ provisioner:
               -un"
             user: tester
             stdout: tester
-          - cmd: "{{ molecule_ssh_client }} -p 2222 -o HostKeyAlgorithms=ssh-ed25519 tester@127.0.0.1 true"
+          - cmd: "{{ molecule_ssh_client }} -p 2222 -o HostKeyAlgorithms=ssh-ed25519 tester@127.0.0.1 id -un"
             user: tester
-            rc: 255
-            stderr_contains: no matching host key type found
+            stdout: tester
+          # A client that pinned only the Ed25519 key existing before the first run reconnects without HOST_CHANGED.
+          - cmd: "{{ molecule_ssh_client | replace('StrictHostKeyChecking=no', 'StrictHostKeyChecking=yes')
+              | replace('UserKnownHostsFile=/dev/null', 'UserKnownHostsFile=/home/tester/.ssh/known_hosts_pinned') }}
+              -p 2222 -o GlobalKnownHostsFile=/dev/null -o UpdateHostKeys=no tester@127.0.0.1 id -un"
+            user: tester
+            stdout: tester
           - cmd: "{{ molecule_ssh_client }} -p 2222 -o HostKeyAlgorithms=ecdsa-sha2-nistp384 tester@127.0.0.1 id -un"
             user: tester
             stdout: tester
@@ -171,8 +181,6 @@ provisioner:
         # before the first sshd start.
         molecule_verify_paths_distribution:
           - path: /etc/ssh/ssh_host_ecdsa_key
-            state: absent
-          - path: /etc/ssh/ssh_host_ed25519_key
             state: absent
           - path: /etc/ssh/ssh_host_rsa_key
             state: absent

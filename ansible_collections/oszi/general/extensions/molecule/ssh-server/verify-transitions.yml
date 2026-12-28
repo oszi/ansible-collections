@@ -67,18 +67,13 @@
 
     - name: Exercise certificate trust, key migration and service management
       block:
-        # Hardened CA signatures exclude Ed25519, so the authority is ECDSA P-384; the user keys stay Ed25519.
         - name: Generate a throwaway certificate authority and replacement user key
           ansible.builtin.command:
-            argv: "{{ ['ssh-keygen', '-q', '-N', '', '-f', item.path] + item.type_args }}"
-            creates: "{{ item.path }}"
+            argv: [ssh-keygen, -q, -t, ed25519, -N, "", -f, "{{ item }}"]
+            creates: "{{ item }}"
           loop:
-            - path: /root/molecule_ca
-              type_args: [-t, ecdsa, -b, "384"]
-            - path: /root/molecule_replacement
-              type_args: [-t, ed25519]
-          loop_control:
-            label: "{{ item.path }}"
+            - /root/molecule_ca
+            - /root/molecule_replacement
           no_log: true
 
         - name: Sign host and user certificates with the throwaway authority

@@ -59,6 +59,26 @@
         src: "/home/tester/.ssh/id_ed25519.pub"
       register: _ssh_server_public_key_result
 
+    # A provisioned host key, such as the one from cloud-init, that the role must keep offering.
+    - name: Ensure a pre-existing Ed25519 host key
+      ansible.builtin.command:
+        cmd: ssh-keygen -q -t ed25519 -N '' -f /etc/ssh/ssh_host_ed25519_key
+        creates: /etc/ssh/ssh_host_ed25519_key
+      no_log: true
+
+    - name: Read the pre-existing Ed25519 host public key
+      ansible.builtin.slurp:
+        src: /etc/ssh/ssh_host_ed25519_key.pub
+      register: _ssh_server_host_key_result
+
+    - name: Pin only the pre-existing Ed25519 host key for tester
+      ansible.builtin.copy:
+        content: "[127.0.0.1]:2222 {{ (_ssh_server_host_key_result.content | b64decode).split()[:2] | join(' ') }}\n"
+        dest: /home/tester/.ssh/known_hosts_pinned
+        owner: tester
+        group: tester
+        mode: "0600"
+
     # Seeded 0755: the role must tighten it to 0711.
     - name: Ensure the root-owned authorized_keys directory exists
       ansible.builtin.file:

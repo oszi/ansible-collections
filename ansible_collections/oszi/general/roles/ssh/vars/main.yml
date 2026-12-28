@@ -63,14 +63,12 @@ ssh_harden_crypto_pubkey_accepted_algos:
 # an explicit list disables that!
 ssh_client_host_key_algos: ["-ecdsa-sha2-nistp256*,sk-*,webauthn-*"]
 
-# Hardware keys cannot be host keys, and Ed25519 is excluded for host keys and certificate authorities like Curve25519
-# key exchange; user keys still allow it. sshd only offers keys loaded through HostKey/HostCertificate.
+# Hardware keys cannot be host keys. sshd only offers keys loaded through HostKey/HostCertificate.
 ssh_harden_crypto_host_key_algos: "{{ ssh_harden_crypto_pubkey_accepted_algos | flatten
   | select('match', '^ssh-mldsa') | list if ssh_harden_crypto_post_quantum_required
-  else ssh_harden_crypto_pubkey_accepted_algos | flatten | reject('match', '^(sk-|ssh-ed25519)') | list }}"
+  else ssh_harden_crypto_pubkey_accepted_algos | flatten | reject('match', '^sk-') | list }}"
 
-# CA signatures use plain signatures rather than certificate algorithms; Ed25519 user keys and certificates
-# need an ML-DSA, ECDSA P-384/P-521 or RSA authority (RequiredRSASize applies).
+# CA signatures use plain signatures rather than certificate algorithms (RequiredRSASize applies).
 ssh_harden_crypto_ca_signature_algos:
   - "{{ [
       'ssh-mldsa87-p384',
@@ -79,6 +77,8 @@ ssh_harden_crypto_ca_signature_algos:
     ] | select('in', ansible_facts.ssh_algorithms['sig']) | list }}"
   - ecdsa-sha2-nistp384
   - ecdsa-sha2-nistp521
+  - sk-ssh-ed25519@openssh.com
+  - ssh-ed25519
   - rsa-sha2-512
   - rsa-sha2-256
 

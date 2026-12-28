@@ -146,10 +146,10 @@
         that:
           - "ssh_host_key_specs | selectattr('key_type', 'in', _ssh_host_key_types) is truthy"
         fail_msg: >-
-          ssh_harden_crypto needs a supported ML-DSA, RSA or ECDSA P-384/P-521 key in ssh_host_keys;
+          ssh_harden_crypto needs a supported ML-DSA, Ed25519, RSA or ECDSA P-384/P-521 key in ssh_host_keys;
           ssh_harden_crypto_post_quantum_required needs a supported ML-DSA key
 
-    # Hardened host key algorithms exclude Ed25519 and P-256, and sshd refuses RSA keys below RequiredRSASize.
+    # Hardened host key algorithms exclude P-256, and sshd refuses RSA keys below RequiredRSASize.
     # With post-quantum required, classical keys may stay configured for later use, but sshd never offers them.
     - name: Assert that SSH host key types are supported
       when: ssh_harden_crypto

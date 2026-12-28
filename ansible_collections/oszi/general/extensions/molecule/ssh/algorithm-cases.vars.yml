@@ -1,7 +1,7 @@
 ---
 # Expected algorithm lists of the ssh role for the discovered capabilities (ansible_facts.ssh_algorithms) and the
 # post-quantum switch. Optional algorithms lead their lists only when ssh reports them, the static tails are the
-# policy. Host key algorithms of the server derive from the accepted public keys without hardware keys and Ed25519,
+# policy. Host key algorithms of the server derive from the accepted public keys without hardware keys,
 # and shrink to ML-DSA when post-quantum is required, which also drops the classical key exchange fallbacks.
 molecule_ssh_optional_kex:
   - mlkem1024nistp384-sha384
@@ -52,6 +52,8 @@ molecule_ssh_static_pubkeys:
 molecule_ssh_static_ca:
   - ecdsa-sha2-nistp384
   - ecdsa-sha2-nistp521
+  - sk-ssh-ed25519@openssh.com
+  - ssh-ed25519
   - rsa-sha2-512
   - rsa-sha2-256
 
@@ -60,6 +62,8 @@ molecule_ssh_static_host_keys:
   - ecdsa-sha2-nistp384
   - ecdsa-sha2-nistp521-cert-v01@openssh.com
   - ecdsa-sha2-nistp521
+  - ssh-ed25519-cert-v01@openssh.com
+  - ssh-ed25519
   - rsa-sha2-512-cert-v01@openssh.com
   - rsa-sha2-512
   - rsa-sha2-256-cert-v01@openssh.com
