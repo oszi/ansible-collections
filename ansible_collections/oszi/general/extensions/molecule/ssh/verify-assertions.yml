@@ -88,10 +88,10 @@
         ssh_server_disabled: false
         ssh_authorized_keys:
           root: |-
-            ssh-ed25519 AAAA backup AAAA-record
-            command="echo value AAAA",restrict ssh-ed25519 AAAA placeholder
-            # ecdsa-sha2-nistp256 AAAA retired-key
-              # restrict ecdsa-sha2-nistp384 AAAA retired-key
+            {{ molecule_ssh_placeholder_key }} backup AAAA-record
+            command="echo value AAAA",restrict {{ molecule_ssh_placeholder_key }} placeholder
+            # {{ molecule_ssh_placeholder_keys.ecdsa256 }} retired-key
+              # restrict {{ molecule_ssh_placeholder_keys.ecdsa384 }} retired-key
 
     - name: Accept supported certificate authorities with different option positions and Ed25519 user keys
       ansible.builtin.include_role:
@@ -100,91 +100,20 @@
       vars:
         ssh_server_disabled: false
         ssh_host_keys:
-          - /etc/ssh/ssh_host_ecdsa384_key
-          - /etc/ssh/ssh_host_ecdsa521_key
+          - /etc/ssh/ssh_host_ecdsa_384_key
+          - /etc/ssh/ecdsa_521
         ssh_authorized_keys:
           root: |-
-            ssh-ed25519 AAAA placeholder
-            command="echo ignored,cert-authority",restrict ssh-ed25519 AAAA placeholder
-            environment="NAME=cert-authority" sk-ssh-ed25519@openssh.com AAAA placeholder
-            cert-authority ecdsa-sha2-nistp384 AAAA placeholder
-            ecdsa-sha2-nistp384 AAAA placeholder
-            cert-authority ecdsa-sha2-nistp521 AAAA placeholder
-            cert-authority,restrict ssh-rsa AAAA placeholder
-            restrict,command="echo \"quoted\", text",cert-authority ecdsa-sha2-nistp384 AAAA placeholder
+            {{ molecule_ssh_placeholder_key }} placeholder
+            command="echo ignored,cert-authority",restrict {{ molecule_ssh_placeholder_key }} placeholder
+            environment="NAME=cert-authority" {{ molecule_ssh_placeholder_keys.sk_ed25519 }} placeholder
+            cert-authority {{ molecule_ssh_placeholder_keys.ecdsa384 }} placeholder
+            {{ molecule_ssh_placeholder_keys.ecdsa384 }} placeholder
+            cert-authority {{ molecule_ssh_placeholder_keys.ecdsa521 }} placeholder
+            cert-authority,restrict {{ molecule_ssh_placeholder_keys.rsa3072 }} placeholder
+            restrict,command="echo \"quoted\", text",cert-authority {{ molecule_ssh_placeholder_keys.ecdsa384 }} placeholder
         # Known hosts authorities are not checked; a Match block in ssh_client_config_extra may allow them.
         ssh_global_known_hosts: |
-          @cert-authority *.example ecdsa-sha2-nistp521 AAAA placeholder
-          @cert-authority legacy.example ssh-ed25519 AAAA placeholder
-          host.example ssh-ed25519 AAAA placeholder
-
-    # Lines are parsed as the assertions do: trimmed, quoted option values blanked, then matched as a whole.
-    - name: Verify parsing of authorized_keys lines
-      vars:
-        _ssh_line: "{{ item.line | trim | regex_replace(ssh_quoted_value_regex, '\"\"') }}"
-      ansible.builtin.assert:
-        that:
-          - (_ssh_line is match(ssh_authorized_key_line_regex)) == (item.type is defined)
-          - item.type is undefined or _ssh_line | regex_replace(ssh_authorized_key_line_regex, '\\g<type>') == item.type
-          - (_ssh_line is match(ssh_authorized_ca_line_regex)) == item.ca | default(false)
-        quiet: true
-      loop:
-        - line: ssh-ed25519 AAAA backup AAAA-record
-          type: ssh-ed25519
-        - line: ssh-rsa AAAA ecdsa-sha2-nistp256 AAAA
-          type: ssh-rsa
-        - line: "  sk-ssh-ed25519@openssh.com AAAA placeholder"
-          type: sk-ssh-ed25519@openssh.com
-        - line: command="echo value AAAA",restrict ssh-ed25519 AAAA placeholder
-          type: ssh-ed25519
-        - line: restrict,command="echo \"quoted\", cert-authority ecdsa-sha2-nistp256 AAAA" ssh-rsa AAAA placeholder
-          type: ssh-rsa
-        - line: environment="NAME=cert-authority",no-pty sk-ssh-ed25519@openssh.com AAAA placeholder
-          type: sk-ssh-ed25519@openssh.com
-        - line: command="echo ignored,cert-authority",restrict ecdsa-sha2-nistp256 AAAA placeholder
-          type: ecdsa-sha2-nistp256
-        - line: "  restrict,command=\"echo \\\\\"quoted\\\" value AAAA\" ssh-ed25519 AAAA placeholder"
-          type: ssh-ed25519
-        - line: cert-authority ssh-ed25519 AAAA placeholder
-          type: ssh-ed25519
-          ca: true
-        - line: cert-authority,restrict ecdsa-sha2-nistp256 AAAA placeholder
-          type: ecdsa-sha2-nistp256
-          ca: true
-        - line: restrict,cert-authority,command="echo text" ssh-rsa AAAA placeholder
-          type: ssh-rsa
-          ca: true
-        - line: restrict,command="echo \"quoted\", text",cert-authority sk-ssh-ed25519@openssh.com AAAA placeholder
-          type: sk-ssh-ed25519@openssh.com
-          ca: true
-        - line: CERT-AUTHORITY ecdsa-sha2-nistp384 AAAA placeholder
-          type: ecdsa-sha2-nistp384
-          ca: true
-        - line: "\tcert-authority,no-pty\tssh-rsa\tAAAA placeholder" # noqa: no-tabs
-          type: ssh-rsa
-          ca: true
-        - line: "# ecdsa-sha2-nistp256 AAAA retired-key"
-        - line: "  # restrict ecdsa-sha2-nistp384 AAAA retired-key"
-        - line: ssh-ed25519 AAA truncated
-        - line: restrict ssh-ed25519AAAA missing-blank
-        - line: command="unterminated ssh-ed25519 AAAA placeholder
-
-    - name: Verify parsing of known_hosts lines
-      ansible.builtin.assert:
-        that:
-          - "(item.line is match(ssh_known_hosts_line_regex)) == (item.type is defined)"
-          - "item.type is undefined or item.line | regex_replace(ssh_known_hosts_line_regex, '\\g<type>') == item.type"
-        quiet: true
-      loop:
-        - line: host.example ssh-ed25519 AAAA plain
-          type: ssh-ed25519
-        - line: "@cert-authority *.example ecdsa-sha2-nistp384 AAAA placeholder"
-          type: ecdsa-sha2-nistp384
-        - line: "@cert-authority [host.example]:2222,192.0.2.1 ssh-rsa AAAA placeholder"
-          type: ssh-rsa
-        - line: "@revoked *.example ssh-ed25519 AAAA placeholder"
-          type: ssh-ed25519
-        - line: "|1|salt|hash ssh-ed25519 AAAA hashed"
-          type: ssh-ed25519
-        - line: "@unknown-marker host.example ssh-ed25519 AAAA placeholder"
-        - line: host.example
+          @cert-authority *.example {{ molecule_ssh_placeholder_keys.ecdsa521 }} placeholder
+          @cert-authority legacy.example {{ molecule_ssh_placeholder_key }} placeholder
+          host.example {{ molecule_ssh_placeholder_key }} placeholder

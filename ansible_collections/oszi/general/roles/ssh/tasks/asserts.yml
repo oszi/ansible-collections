@@ -60,42 +60,40 @@
           # To prevent lockout after changing AuthorizedKeysFile.
           - ansible_user is undefined or ansible_user in ssh_authorized_keys
 
-    # Exclusive files are written verbatim, so each user needs at least one well-formed key line before any file
-    # is replaced; blank lines and comments are allowed.
+    # Exclusive files are written verbatim and sshd skips lines it cannot parse, so each user needs at least one key
+    # line and no malformed lines before any file is replaced; blank lines and comments are allowed.
     - name: Assert that the exclusive authorized keys are well-formed
       when: ssh_authorized_keys_exclusive
       vars:
-        _ssh_key_lines: "{{ item.value.splitlines() | map('trim') | reject('match', '#|$') }}"
-        _ssh_malformed_lines: "{{ _ssh_key_lines | reject('match', ssh_authorized_key_line_regex) }}"
+        _ssh_key_entries: "{{ item.value | oszi.utils.ssh_authorized_keys_parse }}"
+        _ssh_malformed_entries: "{{ _ssh_key_entries | selectattr('error') }}"
       ansible.builtin.assert:
         that:
-          - "_ssh_key_lines is truthy"
-          - "_ssh_malformed_lines is not truthy"
+          - "_ssh_key_entries is truthy"
+          - "_ssh_malformed_entries is not truthy"
         fail_msg: >-
-          ssh_authorized_keys for {{ item.key }} {{ 'has no public key' if _ssh_key_lines is not truthy
-          else 'has lines that are not authorized_keys entries (options, type, base64 key, comment): '
-          ~ _ssh_malformed_lines | join(' | ') }}
+          ssh_authorized_keys for {{ item.key }} {{ 'has no public key' if _ssh_key_entries is not truthy
+          else 'has malformed lines (error: line): ' ~ _ssh_malformed_entries | map(attribute='error')
+          | zip(_ssh_malformed_entries | map(attribute='line')) | map('join', ': ') | join(' | ') }}
         quiet: true
       loop: "{{ ssh_authorized_keys | dict2items }}"
       loop_control:
         label: "{{ item.key }}"
 
     # Hardened crypto restricts the user key algorithms and, more strictly, the CA signature algorithms, so every
-    # configured key and cert-authority must be of an accepted type. Quoted option values are blanked first, so
-    # commas and key-like text inside them cannot be taken for options or fields. Lines not matching the shape are
-    # skipped here; issued certificates and keys of unmanaged users cannot be checked.
+    # configured key and cert-authority must be of an accepted type. Malformed lines are skipped here; issued
+    # certificates and keys of unmanaged users cannot be checked.
     - name: Assert that the authorized keys are accepted by hardened crypto
       when: ssh_harden_crypto and not ssh_server_disabled and ssh_server_config_overridable
       vars:
-        _ssh_key_lines: "{{ (ssh_authorized_keys.values() | join('\\n')).splitlines() | map('trim')
-          | map('regex_replace', ssh_quoted_value_regex, '\"\"') | select('match', ssh_authorized_key_line_regex) }}"
-        _ssh_key_types: "{{ _ssh_key_lines | map('regex_replace', ssh_authorized_key_line_regex, '\\g<type>') | unique }}"
-        _ssh_ca_types: "{{ _ssh_key_lines | select('match', ssh_authorized_ca_line_regex)
-          | map('regex_replace', ssh_authorized_key_line_regex, '\\g<type>') | unique }}"
+        _ssh_key_entries: "{{ ssh_authorized_keys.values() | map('oszi.utils.ssh_authorized_keys_parse')
+          | flatten(levels=1) | rejectattr('error') }}"
+        _ssh_key_types: "{{ _ssh_key_entries | map(attribute='type') | unique }}"
+        _ssh_ca_types: "{{ _ssh_key_entries | selectattr('cert_authority') | map(attribute='type') | unique }}"
         _ssh_accepted_key_types: "{{ ssh_harden_crypto_pubkey_accepted_algos | flatten
-          | map('regex_replace', '^rsa-sha2-\\d+$', 'ssh-rsa') }}"
+          | map('oszi.utils.ssh_algorithm_key_type') }}"
         _ssh_accepted_ca_types: "{{ ssh_harden_crypto_ca_signature_algos | flatten
-          | map('regex_replace', '^rsa-sha2-\\d+$', 'ssh-rsa') }}"
+          | map('oszi.utils.ssh_algorithm_key_type') }}"
       ansible.builtin.assert:
         that:
           - "_ssh_key_types | reject('in', _ssh_accepted_key_types) is not truthy"
@@ -105,6 +103,22 @@
           {{ _ssh_key_types | reject('in', _ssh_accepted_key_types) | join(', ') or 'none' }};
           cert-authority types not in ssh_harden_crypto_ca_signature_algos:
           {{ _ssh_ca_types | reject('in', _ssh_accepted_ca_types) | join(', ') or 'none' }}
+
+    # sshd refuses RSA user keys and authorities below RequiredRSASize, which would lock the users out.
+    - name: Assert that the authorized RSA keys meet the required size
+      when: ssh_harden_crypto and not ssh_server_disabled and ssh_server_config_overridable
+      vars:
+        _ssh_small_rsa_keys: "{{ ssh_authorized_keys.values() | map('oszi.utils.ssh_authorized_keys_parse')
+          | flatten(levels=1) | rejectattr('error') | selectattr('type', 'equalto', 'ssh-rsa')
+          | selectattr('bits', 'lt', ssh_harden_crypto_required_rsa_size | int) }}"
+      ansible.builtin.assert:
+        that:
+          - "_ssh_small_rsa_keys is not truthy"
+        fail_msg: >-
+          ssh_authorized_keys has RSA keys below ssh_harden_crypto_required_rsa_size
+          ({{ ssh_harden_crypto_required_rsa_size }} bits) (bits: comment):
+          {{ _ssh_small_rsa_keys | map(attribute='bits') | zip(_ssh_small_rsa_keys | map(attribute='comment'))
+          | map('join', ': ') | join(' | ') }}
 
 - name: Assert prerequisites of the SSH server config
   when: not ssh_server_disabled and ssh_server_config_overridable
@@ -116,50 +130,55 @@
         fail_msg: "ansible_user must be explicitly included in ssh_allow_users without patterns"
 
     - name: Assert that SSH host key paths match
+      vars:
+        _ssh_invalid_host_keys: "{{ ssh_host_key_specs | selectattr('error') }}"
       ansible.builtin.assert:
         that:
-          - "ssh_host_keys | map('basename') | map('regex_search', ssh_host_key_regex) | select('none') is not truthy"
-        fail_msg: "SSH host key filenames must match {{ ssh_host_key_regex | quote }}"
+          - "_ssh_invalid_host_keys is not truthy"
+        fail_msg: "ssh_host_keys: {{ _ssh_invalid_host_keys | map(attribute='error') | join('; ') }}"
 
     # An allowed algorithm still needs a configured key for sshd to offer it.
     - name: Assert that SSH host keys are present for hardened crypto
       when: ssh_harden_crypto
+      vars:
+        _ssh_host_key_types: "{{ ssh_harden_crypto_host_key_algos | flatten | map('oszi.utils.ssh_algorithm_key_type') }}"
       ansible.builtin.assert:
         that:
-          - "ssh_host_keys is truthy"
-          - "not ssh_harden_crypto_post_quantum_required or ssh_host_keys | map('basename') | select('search', 'mldsa') is truthy"
+          - "ssh_host_key_specs | selectattr('key_type', 'in', _ssh_host_key_types) is truthy"
         fail_msg: >-
-          ssh_harden_crypto needs a supported ML-DSA, rsa or ecdsa384/521 key in ssh_host_keys;
+          ssh_harden_crypto needs a supported ML-DSA, RSA or ECDSA P-384/P-521 key in ssh_host_keys;
           ssh_harden_crypto_post_quantum_required needs a supported ML-DSA key
 
-    # Hardened host key algorithms exclude Ed25519 and sshd refuses RSA keys below RequiredRSASize.
+    # Hardened host key algorithms exclude Ed25519 and P-256, and sshd refuses RSA keys below RequiredRSASize.
+    # With post-quantum required, classical keys may stay configured for later use, but sshd never offers them.
     - name: Assert that SSH host key types are supported
+      when: ssh_harden_crypto
       vars:
-        _ssh_key_parts: "{{ item | basename | regex_search(ssh_host_key_regex, '\\1', '\\2') }}"
-        _ssh_key_type: "{{ _ssh_key_parts[0] | replace('_', '-') }}"
+        _ssh_host_key_types: "{{ ssh_harden_crypto_host_key_algos | flatten | map('oszi.utils.ssh_algorithm_key_type') }}"
+        _ssh_excluded_host_keys: "{{ [] if ssh_harden_crypto_post_quantum_required
+          else ssh_host_key_specs | rejectattr('key_type', 'in', _ssh_host_key_types) | map(attribute='path') }}"
+        _ssh_small_rsa_host_keys: "{{ ssh_host_key_specs | selectattr('type', 'equalto', 'rsa')
+          | selectattr('bits', 'lt', ssh_harden_crypto_required_rsa_size | int) | map(attribute='path') }}"
       ansible.builtin.assert:
         that:
-          - "'mldsa' not in item | basename or _ssh_key_type in ssh_mldsa_key_types"
-          - "not ssh_harden_crypto or _ssh_key_type != 'ed25519'"
-          - "not ssh_harden_crypto or _ssh_key_type != 'ecdsa' or _ssh_key_parts[1] in ['384', '521']"
-          - "not ssh_harden_crypto or _ssh_key_type != 'rsa' or _ssh_key_parts[1] | int >= ssh_harden_crypto_required_rsa_size | int"
+          - "_ssh_excluded_host_keys is not truthy"
+          - "_ssh_small_rsa_host_keys is not truthy"
         fail_msg: >-
-          Unsupported host key filename: {{ item }}. ML-DSA types must be discovered by ssh; hardened crypto offers
-          no Ed25519 host keys, ECDSA keys must specify 384 or 521 bits and RSA keys at least
-          {{ ssh_harden_crypto_required_rsa_size }} bits
-      loop: "{{ ssh_host_keys }}"
+          Host keys not in ssh_harden_crypto_host_key_algos: {{ _ssh_excluded_host_keys | join(', ') or 'none' }};
+          RSA host keys below ssh_harden_crypto_required_rsa_size ({{ ssh_harden_crypto_required_rsa_size }} bits):
+          {{ _ssh_small_rsa_host_keys | join(', ') or 'none' }}
 
 # The global known hosts file is written verbatim and ssh silently skips lines it cannot parse,
 # so malformed entries would only surface as host key prompts or failed connections; blank lines and comments are allowed.
 - name: Assert that the global known hosts are well-formed
   when: ssh_client_config_enabled and ssh_global_known_hosts is truthy
   vars:
-    _ssh_malformed_lines: "{{ ssh_global_known_hosts.splitlines() | map('trim') | reject('match', '#|$')
-      | reject('match', ssh_known_hosts_line_regex) }}"
+    _ssh_malformed_entries: "{{ ssh_global_known_hosts | oszi.utils.ssh_known_hosts_parse | selectattr('error') }}"
   ansible.builtin.assert:
     that:
-      - "_ssh_malformed_lines is not truthy"
+      - "_ssh_malformed_entries is not truthy"
     fail_msg: >-
-      ssh_global_known_hosts has lines that are not known_hosts entries (marker, hosts, type, base64 key, comment):
-      {{ _ssh_malformed_lines | join(' | ') }}
+      ssh_global_known_hosts has malformed lines (error: line):
+      {{ _ssh_malformed_entries | map(attribute='error') | zip(_ssh_malformed_entries | map(attribute='line'))
+      | map('join', ': ') | join(' | ') }}
     quiet: true

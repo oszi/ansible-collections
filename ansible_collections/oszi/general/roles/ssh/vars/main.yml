@@ -108,46 +108,7 @@ ssh_server_keygen_target: "{{ 'sshd-keygen.target' if ansible_facts.os_family ==
 # Directory path for authorized_keys files if ssh_authorized_keys_immutable is true.
 ssh_authorized_keys_d_path: "/etc/ssh/authorized_keys.d"
 
-# Line parsing for ssh_authorized_keys and ssh_global_known_hosts, in verbose regex syntax. Lines are trimmed and
-# comments dropped first. The shape catches most editing mistakes, such as missing fields, wrapped lines or
-# truncated blobs, without the cryptographic checks of ssh-keygen.
-
-# A quoted authorized_keys option value, which may contain blanks, commas and escaped quotes.
-# Used in asserts and verify-asserts in molecule scenarios too.
-ssh_quoted_value_regex: '"(?:[^"\\]|\\.)*"'
-
-# The public key fields up to the end of a line: type, padded base64 key blob and an optional comment.
-# Key types are lowercase, while every OpenSSH key blob starts with AAAA, so the fields cannot be confused;
-# the named group "type" extracts the key type.
-ssh_public_key_fields_regex: >-
-  (?P<type>[a-z][a-z0-9@._+-]*) [ \t]+
-  AAAA(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?
-  (?:[ \t]+.*)?$
-
-# A whole authorized_keys line: optional options without blanks outside quoted values, then the key fields.
-# Comment lines start with #, which the options must not swallow.
-ssh_authorized_key_line_regex: >-
-  (?x) ^ (?!\#) (?:(?:[^ \t"]|{{ ssh_quoted_value_regex }})+ [ \t]+)? {{ ssh_public_key_fields_regex }}
-
-# An authorized_keys line whose comma-separated options include cert-authority; apply after blanking the quoted
-# values with ssh_quoted_value_regex, so the option cannot be found inside a value.
-ssh_authorized_ca_line_regex: >-
-  (?ix) ^ (?:[^ \t,]*,)* cert-authority (?:,|[ \t])
-
-# A whole known_hosts line: an optional @cert-authority or @revoked marker, the comma-separated host patterns
-# (names, addresses, [host]:port, wildcards, negations or hashed) and the key fields.
-# Host patterns never start with @, so unknown markers are rejected rather than taken for hosts.
-ssh_known_hosts_line_regex: >-
-  (?x) ^ (?:@(?:cert-authority|revoked) [ \t]+)? [^ \t@][^ \t]* [ \t]+ {{ ssh_public_key_fields_regex }}
-
-# Match discovered ML-DSA types before embedded classical names. Filename underscores map to keygen hyphens.
-# Longer prefix-sharing types must match first. Captures are type and bits; lookaheads require valid RSA/ECDSA sizes.
-ssh_host_key_regex: >-
-  (?x) (?:\b|_)
-  (
-    (?:{{ ((ssh_mldsa_key_types | sort(reverse=true) | map('regex_escape') | map('replace', '\-', '[-_]') | list)
-      + ['ed25519']) | join('|') }})(?![-_.]?[0-9])
-    | rsa (?=[-_.]?(?:2048|3072|4096|8192)(?:\b|_))
-    | ecdsa (?=[-_.]?(?:256|384|521)(?:\b|_))
-  )
-  [-_.]? ([0-9]*) (?:\b|_)
+# Parsed ssh_host_keys: file name type and size, public key type, ssh-keygen arguments, or an error;
+# see the oszi.utils ssh_host_key_spec filter. Undefined during early argument validation.
+ssh_host_key_specs: "{{ ssh_host_keys | map('oszi.utils.ssh_host_key_spec',
+  ansible_facts.ssh_algorithms['key-plain']) | list }}"
