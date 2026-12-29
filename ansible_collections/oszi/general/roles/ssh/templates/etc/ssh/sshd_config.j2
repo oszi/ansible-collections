@@ -23,6 +23,7 @@ HostKeyAlgorithms {{ ssh_harden_crypto_host_key_algos | flatten | join(',') }}
 CASignatureAlgorithms {{ ssh_harden_crypto_ca_signature_algos | flatten | join(',') }}
 RequiredRSASize {{ ssh_harden_crypto_required_rsa_size }}
 RekeyLimit 1G 1h
+Compression no
 {% endif %}
 
 LogLevel {{ ssh_server_log_level }}

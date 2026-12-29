@@ -221,6 +221,7 @@ argument_specs:
             RSA signatures with SHA-512 or SHA-256
           - Asserts that selected algorithms exclude P-256 and that KEX and server host key selections are nonempty;
             ssh -G and sshd -t validate configuration. Per-host exceptions use O(ssh_client_config_extra)
+          - Disables compression to prevent side channel attacks (default in OpenSSH 10.7)
         type: bool
         required: false
         default: true
