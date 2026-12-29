@@ -21,12 +21,13 @@ provisioner:
         ssh_server_disabled: false
         ssh_harden_crypto_post_quantum_kex: true
         ssh_host_keys:
-          - /etc/ssh/ssh_host_mldsa44_ed25519_key
+          - path: /etc/ssh/ssh_host_mldsa44_ed25519_key
+            type: mldsa44-ed25519
         ssh_authorized_keys:
           root: "{{ molecule_ssh_public_key }}"
           tester: "{{ molecule_ssh_public_key }}"
         molecule_ssh_expected_allow_users: "{{ ssh_authorized_keys.keys() | list }}"
-        molecule_ssh_expected_host_keys: "{{ ssh_host_keys }}"
+        molecule_ssh_expected_host_keys: "{{ ssh_host_keys | map(attribute='path') | list }}"
         molecule_prepare_packages:
           - openssh-clients
           - iproute

@@ -5,7 +5,7 @@ from base64 import b64decode
 from typing import Any, Dict, List, Optional
 
 # Do not use path functions that use the filesystem, filters run on the ansible controller.
-from posixpath import basename, isabs
+from posixpath import isabs, normpath
 
 # Parsers for OpenSSH public keys, authorized_keys and known_hosts lines, close to the parsing rules of sshd and ssh.
 # They catch editing mistakes such as missing fields, truncated or joined keys and misspelled options; the key data
@@ -50,10 +50,10 @@ KNOWN_HOSTS_MARKERS = ("@cert-authority", "@revoked")
 # Hashed host names are "|1|" followed by the base64 salt and hash of 20 bytes each.
 HASHED_HOST_RE = re.compile(r"\|1\|[A-Za-z0-9+/]{27}=\|[A-Za-z0-9+/]{27}=")
 
-# Host key file names are "[ssh_][host_]<type>[_<bits>][_key]", separated by underscores or hyphens,
-# also within the ssh-keygen type names.
-HOST_KEY_FORMAT = "[ssh_][host_]<type>[_<bits>][_key]"
-HOST_KEY_SEP_PATTERN = "[-_]"
+# sshd_config takes blanks, quotes and backslashes as syntax; command's creates expands glob patterns.
+HOST_KEY_PATH_UNSAFE_RE = re.compile(r"[\s\"'\\*?\[\]]")
+
+# Host key types are ssh-keygen types; other types than these are "ssh-<type>" public key types.
 HOST_KEY_CLASSICAL_TYPES = {"ed25519": "ssh-ed25519", "rsa": "ssh-rsa", "ecdsa": "ecdsa-sha2-nistp{bits}"}
 
 ECDSA_BITS_RE = re.compile(r"-nistp([0-9]+)")
@@ -202,7 +202,14 @@ def ssh_algorithm_key_type(algorithm: str) -> str:
     return re.sub(r"^rsa-sha2-(?:256|512)(?=$|-cert-v01@openssh\.com$)", "ssh-rsa", key_type)
 
 
-def _host_key_bits_valid(keygen_type: str, bits: Optional[int]) -> bool:
+def _host_key_bits(bits: Any) -> Any:
+    # Role argument validation checks but does not convert the value, so digit strings arrive as strings.
+    return int(bits) if isinstance(bits, str) and re.fullmatch(r"[0-9]+", bits) else bits
+
+
+def _host_key_bits_valid(keygen_type: str, bits: Any) -> bool:
+    if bits is not None and (not isinstance(bits, int) or isinstance(bits, bool)):
+        return False
     if keygen_type == "rsa":
         return bits is not None and 1024 <= bits <= 16384  # ssh-keygen limits.
     if keygen_type == "ecdsa":
@@ -210,14 +217,17 @@ def _host_key_bits_valid(keygen_type: str, bits: Optional[int]) -> bool:
     return bits is None
 
 
-def ssh_host_key_spec(path: str, key_types: List[str]) -> Dict[str, Any]:
-    if not isinstance(path, str) or not isabs(path):
-        raise ValueError("ssh_host_key_spec: 'path' is not an absolute path string")
+def ssh_host_key_spec(key: Dict[str, Any], key_types: List[str]) -> Dict[str, Any]:
+    if not isinstance(key, dict) or not isinstance(key.get("path"), str) or not isinstance(key.get("type"), str):
+        raise ValueError("ssh_host_key_spec: 'key' is not a dict with 'path' and 'type' strings")
     if not isinstance(key_types, list) or not all(isinstance(key_type, str) for key_type in key_types):
         raise ValueError("ssh_host_key_spec: 'key_types' is not a list of strings")
 
+    path, keygen_type, bits = key["path"], key["type"], _host_key_bits(key.get("bits"))
+    # Lexically normalized, so duplicates are found; normpath keeps a leading "//", which is "/" on Linux.
+    norm_path = "/" + normpath(path).lstrip("/") if isabs(path) else path
     spec: Dict[str, Any] = {
-        "path": path,
+        "path": norm_path,
         "type": None,
         "bits": None,
         "key_type": None,
@@ -225,40 +235,29 @@ def ssh_host_key_spec(path: str, key_types: List[str]) -> Dict[str, Any]:
         "error": None,
     }
 
-    # ML-DSA types are known only when ssh supports them.
-    keygen_types = HOST_KEY_CLASSICAL_TYPES | {
-        key_type[len("ssh-") :]: key_type for key_type in key_types if key_type.startswith("ssh-mldsa")
-    }
-
-    # Longer type names match first as they may share prefixes.
-    sep = HOST_KEY_SEP_PATTERN
-    file_types = "|".join(
-        sep.join(map(re.escape, keygen_type.split("-"))) for keygen_type in sorted(keygen_types, key=len, reverse=True)
-    )
-
-    file_name = basename(path)
-    match = re.fullmatch(rf"(?:ssh{sep})?(?:host{sep})?({file_types})(?:{sep}([0-9]+))?(?:{sep}key)?", file_name)
-    if match is None:
+    # Other types, such as ML-DSA, are known only when ssh supports them.
+    key_type = HOST_KEY_CLASSICAL_TYPES.get(keygen_type, f"ssh-{keygen_type}")
+    if not isabs(path):
+        spec["error"] = f"host key path '{path}' is not absolute"
+    elif HOST_KEY_PATH_UNSAFE_RE.search(norm_path):
+        spec["error"] = f"host key path '{path}' contains whitespace, quotes, backslashes or glob characters"
+    elif norm_path.endswith(".pub"):
+        # ssh-keygen writes the public key to the path with .pub appended, possibly another listed key.
+        spec["error"] = f"host key path '{path}' ends with .pub"
+    elif keygen_type not in HOST_KEY_CLASSICAL_TYPES and key_type not in key_types:
+        spec["error"] = f"host key '{path}' has a type not supported by ssh: {keygen_type}"
+    elif not _host_key_bits_valid(keygen_type, bits):
         spec["error"] = (
-            f"host key file name '{file_name}' does not match {HOST_KEY_FORMAT} with a key type supported by ssh"
+            f"host key '{path}' has invalid bits for {keygen_type}: "
+            "RSA needs 1024 to 16384 bits, ECDSA 256, 384 or 521 bits, other types no bits"
         )
-        return spec
-
-    keygen_type = match.group(1).replace("_", "-")
-    bits = int(match.group(2)) if match.group(2) else None
-    if not _host_key_bits_valid(keygen_type, bits):
-        spec["error"] = (
-            f"host key file name '{file_name}' has an invalid size for {keygen_type}: "
-            "RSA needs 1024 to 16384 bits, ECDSA 256, 384 or 521 bits, other types no size"
+    else:
+        spec.update(
+            type=keygen_type,
+            bits=bits,
+            key_type=key_type.format(bits=bits),
+            keygen_argv=["-t", keygen_type] + (["-b", str(bits)] if bits else []),
         )
-        return spec
-
-    spec.update(
-        type=keygen_type,
-        bits=bits,
-        key_type=keygen_types[keygen_type].format(bits=bits),
-        keygen_argv=["-t", keygen_type] + (["-b", str(bits)] if bits else []),
-    )
     return spec
 
 

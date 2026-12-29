@@ -1,4 +1,49 @@
 ---
+# Existing host keys are never replaced: a new key changes the host identity and clients that pinned the old one
+# refuse to connect. Checked here, after package scripts may have generated keys, such as Debian's default keys;
+# -P "" fails on passphrase-protected keys instead of prompting.
+
+- name: Look up the existing SSH host keys
+  ansible.builtin.stat:
+    path: "{{ item.path }}"
+    get_checksum: false
+  loop: "{{ ssh_host_key_specs }}"
+  loop_control:
+    label: "{{ item.path }}"
+  register: _ssh_host_keys_stat_result
+
+- name: Read the public keys of the existing SSH host keys
+  when: item.stat.exists
+  ansible.builtin.command:
+    argv: [ssh-keygen, -y, -P, "", -f, "{{ item.item.path }}"]
+  loop: "{{ _ssh_host_keys_stat_result.results }}"
+  loop_control:
+    label: "{{ item.item.path }}"
+  register: _ssh_host_keys_public_result
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Assert that the existing SSH host keys match ssh_host_keys
+  when: item is not skipped
+  vars:
+    _ssh_spec: "{{ item.item.item }}"
+    _ssh_key: "{{ item.stdout | oszi.utils.ssh_public_key_parse }}"
+    # Empty when the key cannot be read.
+    _ssh_actual: "{{ [_ssh_key.type, _ssh_key.bits] | select | join(' ') }}"
+    _ssh_expected: "{{ [_ssh_spec.key_type, _ssh_spec.bits] | select | join(' ') }}"
+  ansible.builtin.assert:
+    that:
+      - "_ssh_actual == _ssh_expected"
+    fail_msg: >-
+      Host key {{ _ssh_spec.path }} {{ 'is ' ~ _ssh_actual ~ ', not ' ~ _ssh_expected if _ssh_actual
+      else 'cannot be read: ' ~ (item.stderr | default('') or item.msg | default('')) }};
+      existing host keys are never replaced, move or remove the file to generate a new key
+    quiet: true
+  loop: "{{ _ssh_host_keys_public_result.results }}"
+  loop_control:
+    label: "{{ item.item.item.path }}"
+
 - name: Generate missing SSH host keys
   ansible.builtin.command:
     argv: "{{ _ssh_keygen_argv + item.keygen_argv }}"

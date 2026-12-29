@@ -5,16 +5,6 @@
 - name: Assert prerequisites for hardened crypto
   when: ssh_client_config_enabled or (not ssh_server_disabled and ssh_server_config_overridable)
   block:
-    # The legacy variable also restricted the default host keys to ML-DSA, which is now up to ssh_host_keys.
-    # XXX: remove in the next major release.
-    - name: Assert that the legacy post-quantum variable is not set
-      ansible.builtin.assert:
-        that:
-          - ssh_harden_crypto_post_quantum_required is undefined
-        fail_msg: >-
-          ssh_harden_crypto_post_quantum_required is replaced by ssh_harden_crypto_post_quantum_kex for the key exchange
-          and ssh_host_keys for ML-DSA-only host keys; remove it from the inventory
-
     - name: Assert prerequisites for post-quantum key exchange
       ansible.builtin.assert:
         that:
@@ -150,13 +140,15 @@
           - "ssh_allow_users is not truthy or ansible_user is undefined or ansible_user in ssh_allow_users"
         fail_msg: "ansible_user must be explicitly included in ssh_allow_users without patterns"
 
-    - name: Assert that SSH host key paths match
+    - name: Assert that SSH host keys are valid
       vars:
-        _ssh_invalid_host_keys: "{{ ssh_host_key_specs | selectattr('error') }}"
+        _ssh_host_key_errors: "{{ ssh_host_key_specs | map(attribute='error') | select }}"
       ansible.builtin.assert:
         that:
-          - "_ssh_invalid_host_keys is not truthy"
-        fail_msg: "ssh_host_keys: {{ _ssh_invalid_host_keys | map(attribute='error') | join('; ') }}"
+          - "_ssh_host_key_errors is not truthy"
+          - "ssh_host_key_specs | map(attribute='path') | unique(case_sensitive=true) | length
+            == ssh_host_key_specs | length"
+        fail_msg: "ssh_host_keys: {{ _ssh_host_key_errors | join('; ') or 'duplicate paths' }}"
 
     # An allowed algorithm still needs a configured key for sshd to offer it.
     - name: Assert that SSH host keys are present for hardened crypto

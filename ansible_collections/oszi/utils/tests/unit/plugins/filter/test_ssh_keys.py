@@ -268,27 +268,22 @@ KEY_TYPES = ["ssh-ed25519", "ssh-mldsa44-ed25519", "ecdsa-sha2-nistp256", "ssh-r
     "path, keygen_type, bits, key_type",
     [
         ("/etc/ssh/ssh_host_ecdsa_384_key", "ecdsa", 384, "ecdsa-sha2-nistp384"),
-        ("/etc/ssh/ssh_host_ecdsa_256_key", "ecdsa", 256, "ecdsa-sha2-nistp256"),
+        ("/etc/ssh/ssh_host_ecdsa_key", "ecdsa", 256, "ecdsa-sha2-nistp256"),
         ("/etc/ssh/ecdsa_521", "ecdsa", 521, "ecdsa-sha2-nistp521"),
         ("/etc/ssh/ssh_host_ed25519_key", "ed25519", None, "ssh-ed25519"),
-        ("/etc/ssh/ed25519_key", "ed25519", None, "ssh-ed25519"),
-        ("/etc/ssh/ssh_host_rsa_4096_key", "rsa", 4096, "ssh-rsa"),
-        ("/srv/keys/ssh_host_rsa_3072", "rsa", 3072, "ssh-rsa"),
+        ("/etc/ssh/ssh_host_rsa_key", "rsa", 4096, "ssh-rsa"),
+        ("/srv/keys/host", "rsa", 3072, "ssh-rsa"),
         ("/etc/ssh/ssh_host_mldsa44_ed25519_key", "mldsa44-ed25519", None, "ssh-mldsa44-ed25519"),
-        ("/etc/ssh/mldsa44_ed25519", "mldsa44-ed25519", None, "ssh-mldsa44-ed25519"),
-        # Hyphens and underscores are both separators.
-        ("/etc/ssh/ssh_host_ecdsa-384_key", "ecdsa", 384, "ecdsa-sha2-nistp384"),
-        ("/etc/ssh/ssh-host-rsa-4096-key", "rsa", 4096, "ssh-rsa"),
-        ("/etc/ssh/ssh_host_mldsa44-ed25519_key", "mldsa44-ed25519", None, "ssh-mldsa44-ed25519"),
-        ("/etc/ssh/mldsa44-ed25519", "mldsa44-ed25519", None, "ssh-mldsa44-ed25519"),
-        # The ssh and host prefixes are optional on their own.
-        ("/etc/ssh/ssh_ed25519_key", "ed25519", None, "ssh-ed25519"),
-        ("/etc/ssh/host-ecdsa-521", "ecdsa", 521, "ecdsa-sha2-nistp521"),
+        # sshd_config takes "#" as a comment only at the start of an argument.
+        ("/etc/ssh/host#1", "ed25519", None, "ssh-ed25519"),
+        # The path does not need to name the type.
+        ("/etc/ssh/ssh_host_rsa_key", "ed25519", None, "ssh-ed25519"),
     ],
 )
 def test_ssh_host_key_spec(path, keygen_type, bits, key_type):
     keygen_argv = ["-t", keygen_type] + (["-b", str(bits)] if bits else [])
-    assert ssh_host_key_spec(path, KEY_TYPES) == {
+    host_key = {"path": path, "type": keygen_type} | ({"bits": bits} if bits else {})
+    assert ssh_host_key_spec(host_key, KEY_TYPES) == {
         "path": path,
         "type": keygen_type,
         "bits": bits,
@@ -298,48 +293,99 @@ def test_ssh_host_key_spec(path, keygen_type, bits, key_type):
     }
 
 
+def test_ssh_host_key_spec_bits_none():
+    assert ssh_host_key_spec({"path": "/k", "type": "ed25519", "bits": None}, KEY_TYPES)["error"] is None
+
+
+def test_ssh_host_key_spec_bits_string():
+    spec = ssh_host_key_spec({"path": "/k", "type": "rsa", "bits": "4096"}, KEY_TYPES)
+    assert spec["error"] is None and spec["bits"] == 4096 and spec["keygen_argv"] == ["-t", "rsa", "-b", "4096"]
+
+
 @pytest.mark.parametrize(
-    "path, key_types, error",
+    "path, norm_path",
     [
-        ("/etc/ssh/ssh_host_ecdsa_key", KEY_TYPES, "'ssh_host_ecdsa_key' has an invalid size for ecdsa"),
-        ("/etc/ssh/ssh_host_ecdsa_512_key", KEY_TYPES, "invalid size for ecdsa"),
-        ("/etc/ssh/ssh_host_rsa_key", KEY_TYPES, "invalid size for rsa"),
-        ("/etc/ssh/ssh_host_rsa_512_key", KEY_TYPES, "invalid size for rsa"),
-        ("/etc/ssh/ssh_host_ed25519_256_key", KEY_TYPES, "invalid size for ed25519"),
-        ("/etc/ssh/ssh_host_mldsa44_ed25519_1_key", KEY_TYPES, "invalid size for mldsa44-ed25519"),
-        ("/etc/ssh/ssh_host_ecdsa384_key", KEY_TYPES, "does not match [ssh_][host_]<type>[_<bits>][_key]"),
-        ("/etc/ssh/ssh_host_ecdsa.384_key", KEY_TYPES, "does not match"),
-        ("/etc/ssh/ssh_host_ecdsa_384_key.pub", KEY_TYPES, "does not match"),
-        ("/etc/ssh/ssh_host_ecdsa_384_key_old", KEY_TYPES, "does not match"),
-        ("/etc/ssh/backup_ecdsa_384_key", KEY_TYPES, "does not match"),
-        ("/etc/ssh/ssh_host_Ed25519_key", KEY_TYPES, "does not match"),
-        ("/etc/ssh/ssh_host_mldsa44ed25519_key", KEY_TYPES, "does not match"),
-        ("/etc/ssh/ssh_host_mldsa44_ed25519_key", ["ssh-ed25519"], "with a key type supported by ssh"),
-        ("/etc/ssh/ssh_host_mldsa87_p384_key", KEY_TYPES, "with a key type supported by ssh"),
-        ("/etc/ssh/ssh_host_key", KEY_TYPES, "does not match"),
-        ("/etc/ssh/host_ssh_ed25519_key", KEY_TYPES, "does not match"),
-        ("/etc/ssh/", KEY_TYPES, "does not match"),
+        ("/etc/ssh//k", "/etc/ssh/k"),
+        ("/etc/ssh/./k", "/etc/ssh/k"),
+        ("/etc/ssh/../ssh/k", "/etc/ssh/k"),
+        ("//etc/ssh/k", "/etc/ssh/k"),
+        ("///etc/ssh/k", "/etc/ssh/k"),
+        ("/etc/ssh/k/", "/etc/ssh/k"),
     ],
 )
-def test_ssh_host_key_spec_errors(path, key_types, error):
-    spec = ssh_host_key_spec(path, key_types)
+def test_ssh_host_key_spec_path_normalized(path, norm_path):
+    spec = ssh_host_key_spec({"path": path, "type": "ed25519"}, KEY_TYPES)
+    assert spec["error"] is None and spec["path"] == norm_path
+
+
+def test_ssh_host_key_spec_pub_normalized():
+    assert "ends with .pub" in ssh_host_key_spec({"path": "/etc/ssh/k.pub/", "type": "ed25519"}, KEY_TYPES)["error"]
+
+
+@pytest.mark.parametrize(
+    "host_key, key_types, error",
+    [
+        ({"type": "ecdsa"}, KEY_TYPES, "'/k' has invalid bits for ecdsa"),
+        ({"type": "ecdsa", "bits": 512}, KEY_TYPES, "invalid bits for ecdsa"),
+        ({"type": "rsa"}, KEY_TYPES, "invalid bits for rsa"),
+        ({"type": "rsa", "bits": 512}, KEY_TYPES, "invalid bits for rsa"),
+        ({"type": "rsa", "bits": 32768}, KEY_TYPES, "invalid bits for rsa"),
+        ({"type": "rsa", "bits": "4096 "}, KEY_TYPES, "invalid bits for rsa"),
+        ({"type": "rsa", "bits": "-4096"}, KEY_TYPES, "invalid bits for rsa"),
+        ({"type": "rsa", "bits": "0x1000"}, KEY_TYPES, "invalid bits for rsa"),
+        ({"type": "rsa", "bits": 4096.0}, KEY_TYPES, "invalid bits for rsa"),
+        ({"type": "rsa", "bits": True}, KEY_TYPES, "invalid bits for rsa"),
+        ({"type": "ed25519", "bits": ""}, KEY_TYPES, "invalid bits for ed25519"),
+        ({"type": "ed25519", "bits": "0"}, KEY_TYPES, "invalid bits for ed25519"),
+        ({"type": "ed25519", "bits": 256}, KEY_TYPES, "invalid bits for ed25519"),
+        ({"type": "mldsa44-ed25519", "bits": 1}, KEY_TYPES, "invalid bits for mldsa44-ed25519"),
+        ({"type": "mldsa44-ed25519"}, ["ssh-ed25519"], "type not supported by ssh: mldsa44-ed25519"),
+        ({"type": "mldsa87-p384"}, KEY_TYPES, "type not supported by ssh"),
+        ({"type": "ed25519-sk"}, KEY_TYPES, "type not supported by ssh"),
+        ({"type": "ecdsa-sk", "bits": 256}, KEY_TYPES, "type not supported by ssh"),
+        ({"type": "dsa"}, KEY_TYPES, "type not supported by ssh"),
+        ({"type": "Ed25519"}, KEY_TYPES, "type not supported by ssh"),
+        ({"type": "ssh-ed25519"}, KEY_TYPES, "type not supported by ssh"),
+        ({"type": "ed25519", "path": "ssh_host_ed25519_key"}, KEY_TYPES, "'ssh_host_ed25519_key' is not absolute"),
+        ({"type": "ed25519", "path": ""}, KEY_TYPES, "is not absolute"),
+        ({"type": "ed25519", "path": "/etc/ssh/host key"}, KEY_TYPES, "contains whitespace, quotes, backslashes"),
+        ({"type": "ed25519", "path": "/etc/ssh/host\tkey"}, KEY_TYPES, "contains whitespace"),
+        ({"type": "ed25519", "path": "/etc/ssh/host\nkey"}, KEY_TYPES, "contains whitespace"),
+        ({"type": "ed25519", "path": '/etc/ssh/"host"'}, KEY_TYPES, "contains whitespace, quotes"),
+        ({"type": "ed25519", "path": "/etc/ssh/host'key"}, KEY_TYPES, "contains whitespace, quotes"),
+        ({"type": "ed25519", "path": "/etc/ssh/host\\key"}, KEY_TYPES, "backslashes"),
+        ({"type": "ed25519", "path": "/etc/ssh/host*"}, KEY_TYPES, "glob characters"),
+        ({"type": "ed25519", "path": "/etc/ssh/host?"}, KEY_TYPES, "glob characters"),
+        ({"type": "ed25519", "path": "/etc/ssh/host[1]"}, KEY_TYPES, "glob characters"),
+        ({"type": "ed25519", "path": "/etc/ssh/host["}, KEY_TYPES, "glob characters"),
+        ({"type": "ed25519", "path": "/etc/ssh/host]"}, KEY_TYPES, "glob characters"),
+        ({"type": "ed25519", "path": "/etc/ssh/keys*/host"}, KEY_TYPES, "glob characters"),
+        ({"type": "ed25519", "path": "/etc/ssh/ssh_host_ed25519_key.pub"}, KEY_TYPES, "ends with .pub"),
+    ],
+)
+def test_ssh_host_key_spec_errors(host_key, key_types, error):
+    spec = ssh_host_key_spec({"path": "/k"} | host_key, key_types)
     assert error in spec["error"]
     assert spec["type"] is None and spec["key_type"] is None and spec["keygen_argv"] == []
 
 
 @pytest.mark.parametrize(
-    "path, key_types",
+    "host_key, key_types",
     [
-        ("ssh_host_ed25519_key", KEY_TYPES),
+        ("/etc/ssh/ssh_host_ed25519_key", KEY_TYPES),
         (None, KEY_TYPES),
-        ("/etc/ssh/ssh_host_ed25519_key", None),
-        ("/etc/ssh/ssh_host_ed25519_key", "ssh-ed25519"),
-        ("/etc/ssh/ssh_host_ed25519_key", [None]),
+        ({"path": "/etc/ssh/ssh_host_ed25519_key"}, KEY_TYPES),
+        ({"type": "ed25519"}, KEY_TYPES),
+        ({"path": None, "type": "ed25519"}, KEY_TYPES),
+        ({"path": "/etc/ssh/ssh_host_ed25519_key", "type": ["ed25519"]}, KEY_TYPES),
+        ({"path": "/etc/ssh/ssh_host_ed25519_key", "type": "ed25519"}, None),
+        ({"path": "/etc/ssh/ssh_host_ed25519_key", "type": "ed25519"}, "ssh-ed25519"),
+        ({"path": "/etc/ssh/ssh_host_ed25519_key", "type": "ed25519"}, [None]),
     ],
 )
-def test_ssh_host_key_spec_value_errors(path, key_types):
+def test_ssh_host_key_spec_value_errors(host_key, key_types):
     with pytest.raises(ValueError):
-        ssh_host_key_spec(path, key_types)
+        ssh_host_key_spec(host_key, key_types)
 
 
 @pytest.mark.parametrize(
@@ -357,9 +403,17 @@ def test_template_authorized_keys(template):
     assert template(expression, keys=f"{ED25519}\ncert-authority {RSA3072}\nbroken") == ["ssh-rsa"]
 
 
+def test_template_public_key(template):
+    expression = "{{ (output | oszi.utils.ssh_public_key_parse)[attribute] }}"
+    assert template(expression, output=f"{RSA3072} root@host\n", attribute="type") == "ssh-rsa"
+    assert template(expression, output=f"{RSA3072} root@host\n", attribute="bits") == 3072
+    assert template(expression, output="", attribute="error") == "missing key type"
+
+
 def test_template_host_key_spec(template):
-    expression = "{{ (path | oszi.utils.ssh_host_key_spec(key_types)).keygen_argv }}"
-    assert template(expression, path="/etc/ssh/ssh_host_ecdsa_384_key", key_types=KEY_TYPES) == [
+    expression = "{{ (host_key | oszi.utils.ssh_host_key_spec(key_types)).keygen_argv }}"
+    host_key = {"path": "/etc/ssh/ssh_host_ecdsa_384_key", "type": "ecdsa", "bits": 384}
+    assert template(expression, host_key=host_key, key_types=KEY_TYPES) == [
         "-t",
         "ecdsa",
         "-b",
@@ -377,4 +431,4 @@ def test_template_algorithm_key_type(template):
 
 def test_template_error(template):
     with pytest.raises(AnsibleError):
-        template("{{ 'ssh_host_ed25519_key' | oszi.utils.ssh_host_key_spec([]) }}")
+        template("{{ '/etc/ssh/ssh_host_ed25519_key' | oszi.utils.ssh_host_key_spec([]) }}")

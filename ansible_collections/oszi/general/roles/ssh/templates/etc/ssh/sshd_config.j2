@@ -10,8 +10,8 @@ AllowGroups {{ ssh_allow_groups | join(' ') }}
 {% if ssh_authorized_keys_enabled and ssh_authorized_keys_immutable %}
 AuthorizedKeysFile {{ [ssh_authorized_keys_d_path, '%u'] | path_join }}
 {% endif %}
-{% for item in ssh_host_keys %}
-HostKey {{ item }}
+{% for item in ssh_host_key_specs %}
+HostKey {{ item.path }}
 {% endfor %}
 {% if ssh_harden_crypto %}
 

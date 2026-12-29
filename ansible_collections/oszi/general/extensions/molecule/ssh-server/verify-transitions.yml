@@ -43,6 +43,41 @@
             that:
               - ansible_failed_task.name == 'Assert that the global known hosts are well-formed'
 
+    # The existing keys are checked after the authorized keys tasks, which keep the converged keys here, and before
+    # any host key or sshd_config change.
+    - name: Reject mismatching existing host keys without changing working configuration
+      block:
+        - name: Apply host keys that do not match the files alongside valid configuration changes
+          ansible.builtin.include_role:
+            name: oszi.general.ssh
+          vars:
+            ssh_manage_packages: false
+            ssh_host_keys:
+              - {path: /etc/ssh/ssh_host_ecdsa_384_key, type: ecdsa, bits: 521}
+              - {path: /etc/os-release, type: ed25519}
+              - {path: /etc/ssh/ssh_host_molecule_key, type: ed25519}
+            ssh_server_config_extra: "Banner /etc/issue\n"
+
+        - name: Fail if mismatching host keys were accepted
+          ansible.builtin.fail:
+            msg: The role accepted mismatching host keys
+      rescue:
+        - name: Assert the host key check rejected the input
+          vars:
+            _ssh_messages: "{{ ansible_failed_result.results | map(attribute='msg', default='') | join('\n') }}"
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.name == 'Assert that the existing SSH host keys match ssh_host_keys'
+              - "'/etc/ssh/ssh_host_ecdsa_384_key is ecdsa-sha2-nistp384 384, not ecdsa-sha2-nistp521 521'
+                in _ssh_messages"
+              - "'/etc/os-release cannot be read' in _ssh_messages"
+
+    - name: Assert the missing host key of the rejected input was not generated
+      ansible.builtin.stat:
+        path: /etc/ssh/ssh_host_molecule_key
+      register: _ssh_rejected_host_key
+      failed_when: _ssh_rejected_host_key.stat.exists
+
     - name: Read configuration after rejected input
       ansible.builtin.stat:
         path: "{{ item.item }}"

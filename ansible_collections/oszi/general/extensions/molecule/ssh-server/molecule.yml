@@ -13,7 +13,8 @@ provisioner:
           - name: outsider
             shell: /bin/bash
         ssh_server_disabled: false
-        ssh_host_keys: "{{ molecule_ssh_role_defaults.ssh_host_keys + ['/etc/ssh/ssh_host_rsa_4096_key'] }}"
+        ssh_host_keys: "{{ molecule_ssh_role_defaults.ssh_host_keys
+          + [{'path': '/etc/ssh/ssh_host_rsa_4096_key', 'type': 'rsa', 'bits': 4096}] }}"
         ssh_authorized_keys:
           root: "{{ molecule_ssh_public_key }}"
           tester: |-

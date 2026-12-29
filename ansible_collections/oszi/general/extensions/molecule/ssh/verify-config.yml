@@ -48,8 +48,9 @@
           }}"
         molecule_ssh_capabilities: "{{ _ssh_verify_capabilities.results | items2dict(key_name='item', value_name='stdout_lines')
           }}"
-        molecule_ssh_mldsa_key_types: "{{ _ssh_verify_capabilities.results[0].stdout_lines | select('match', '^ssh-mldsa')
-          | map('regex_replace', '^ssh-', '') | list }}"
+        # The supported ML-DSA types of the default host keys.
+        molecule_ssh_mldsa_key_types: "{{ _ssh_verify_capabilities.results[0].stdout_lines
+          | select('in', ['ssh-mldsa87-p384', 'ssh-mldsa44-ed25519']) | map('regex_replace', '^ssh-', '') | list }}"
 
     - name: Build checks for available ML-DSA host key files
       vars:

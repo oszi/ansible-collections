@@ -35,12 +35,12 @@ rolename_tilde_path: "{{ '~/.config' | oszi.utils.quote_tilde_path }}"
 **SSH keys** - Parse public keys, authorized_keys and known_hosts lines like sshd, with an `error` per line:
 
 ```yaml
-_malformed_lines: "{{ ssh_authorized_keys.alice | oszi.utils.ssh_authorized_keys_parse
-  | selectattr('error') | map(attribute='line') }}"
+_host_key_argv: "{{ ({'path': '/etc/ssh/ssh_host_ecdsa_384_key', 'type': 'ecdsa', 'bits': 384}
+  | oszi.utils.ssh_host_key_spec(ansible_facts.ssh_algorithms['key-plain'])).keygen_argv }}"
 _rsa_key_bits: "{{ ssh_authorized_keys.alice | oszi.utils.ssh_authorized_keys_parse
   | rejectattr('error') | selectattr('type', 'equalto', 'ssh-rsa') | map(attribute='bits') }}"
-_host_key_argv: "{{ ('/etc/ssh/ssh_host_ecdsa_384_key' | oszi.utils.ssh_host_key_spec(
-  ansible_facts.ssh_algorithms['key-plain'])).keygen_argv }}"  # ['-t', 'ecdsa', '-b', '384']
+_malformed_lines: "{{ ssh_authorized_keys.alice | oszi.utils.ssh_authorized_keys_parse
+  | selectattr('error') | map(attribute='line') }}"
 ```
 
 ## Lookup examples
