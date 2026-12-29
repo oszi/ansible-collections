@@ -67,7 +67,7 @@ provisioner:
             mode: "0644"
             owner: root
             group: root
-            content: "{{ ssh_global_known_hosts }}"
+            content: "# Ansible managed\n{{ ssh_global_known_hosts }}"
           - path: /etc/ssh/ssh_config.d/10-ansible-managed.conf
             mode: "0644"
             owner: root

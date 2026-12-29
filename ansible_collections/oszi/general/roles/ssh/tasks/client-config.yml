@@ -14,7 +14,7 @@
 - name: Install the global SSH known hosts file
   when: ssh_client_config_enabled and ssh_global_known_hosts is truthy
   ansible.builtin.copy:
-    content: "{{ ssh_global_known_hosts }}"
+    content: "# Ansible managed\n{{ ssh_global_known_hosts }}"
     dest: "{{ ssh_global_known_hosts_path }}"
     owner: "root"
     group: "root"
