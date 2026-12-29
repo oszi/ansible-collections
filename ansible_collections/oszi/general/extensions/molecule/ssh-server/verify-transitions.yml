@@ -203,13 +203,13 @@
             src: /etc/ssh/sshd_config
           register: _ssh_unhardened_server
 
-        - name: Assert crypto directives and immutable-key paths are omitted
+        - name: Assert crypto directives are omitted and keys are read from authorized_keys only
           vars:
             _ssh_content: "{{ _ssh_unhardened_server.content | b64decode }}"
           ansible.builtin.assert:
             that:
-              - >-
-                _ssh_content is not search('(?m)^(Ciphers|MACs|KexAlgorithms|HostKeyAlgorithms|RequiredRSASize|AuthorizedKeysFile)[ ]')
+              - "_ssh_content is not search('(?m)^(Ciphers|MACs|KexAlgorithms|HostKeyAlgorithms|RequiredRSASize)[ ]')"
+              - "_ssh_content is search('(?m)^AuthorizedKeysFile [.]ssh/authorized_keys$')"
               - "'AllowGroups root tester' in _ssh_content"
 
         - name: Authenticate using the exclusive home-directory key
@@ -220,6 +220,29 @@
           register: _ssh_home_login
           changed_when: false
           failed_when: _ssh_home_login.rc != 0 or _ssh_home_login.stdout != 'tester'
+
+        # sshd defaults to reading authorized_keys2 as well, which exclusive keys must not leave open.
+        - name: Plant the replacement key in the unmanaged authorized_keys2 file
+          become: true
+          become_user: tester
+          ansible.builtin.copy:
+            content: "{{ _ssh_transition_public_keys.results[1].content | b64decode }}"
+            dest: /home/tester/.ssh/authorized_keys2
+            owner: tester
+            mode: "0600"
+
+        - name: Reject the replacement key from authorized_keys2
+          ansible.builtin.command:
+            cmd: "{{ molecule_ssh_client | replace('/home/tester/.ssh/id_ed25519', '/root/molecule_replacement') }}
+              -p 2222 tester@127.0.0.1 true"
+          register: _ssh_authorized_keys2_login
+          changed_when: false
+          failed_when: "_ssh_authorized_keys2_login.rc != 255 or 'Permission denied' not in _ssh_authorized_keys2_login.stderr"
+
+        - name: Remove the planted authorized_keys2 file
+          ansible.builtin.file:
+            path: /home/tester/.ssh/authorized_keys2
+            state: absent
 
         # The same key the hardened server refused, so that refusal was due to RequiredRSASize.
         - name: Authenticate using the small RSA key without crypto hardening

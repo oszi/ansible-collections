@@ -103,6 +103,10 @@ ssh_server_keygen_target: "{{ 'sshd-keygen.target' if ansible_facts.os_family ==
 # Directory path for authorized_keys files if ssh_authorized_keys_immutable is true.
 ssh_authorized_keys_d_path: "/etc/ssh/authorized_keys.d"
 
+# The authorized_keys file relative to the home directory if ssh_authorized_keys_immutable is false.
+# The sshd default also reads the deprecated .ssh/authorized_keys2.
+ssh_authorized_keys_home_file: ".ssh/authorized_keys"
+
 # Validated ssh_host_keys: normalized path, ssh-keygen type and bits, public key type, ssh-keygen arguments, or an error;
 # see the oszi.utils ssh_host_key_spec filter. Undefined during early argument validation.
 ssh_host_key_specs: "{{ ssh_host_keys | map('oszi.utils.ssh_host_key_spec',

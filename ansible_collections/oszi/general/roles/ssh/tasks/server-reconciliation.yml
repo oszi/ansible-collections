@@ -41,12 +41,12 @@
 
 # Become isolates users' home directories: root would follow a symlinked ~/.ssh.
 - name: Ensure obsolete home-dir relative authorized_keys files are absent
+  become: true
+  become_user: "{{ item }}"
   when:
     - ssh_authorized_keys_enabled and ssh_authorized_keys_immutable
     - ansible_facts.ssh_authorized_keys_passwd[item] is not none
-  become: true
-  become_user: "{{ item }}"
   ansible.builtin.file:
-    path: "~{{ item }}/.ssh/authorized_keys"
+    path: "{{ ['~' ~ item, ssh_authorized_keys_home_file] | path_join }}"
     state: "absent"
   loop: "{{ ssh_authorized_keys.keys() }}"

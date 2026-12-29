@@ -92,6 +92,8 @@ argument_specs:
             packages, such as cloud-init, are ignored; on RedHat/Fedora this includes the crypto-policies drop-in,
             so with O(ssh_harden_crypto) false sshd uses the OpenSSH built-in algorithm defaults rather than the
             system crypto policy. Use O(ssh_server_config_extra) for additional settings
+          - The managed sshd_config sets `AuthorizedKeysFile` to `.ssh/authorized_keys` unless the keys are immutable,
+            so sshd never reads the deprecated `~/.ssh/authorized_keys2`, which the role does not manage
         type: bool
         required: false
         default: true

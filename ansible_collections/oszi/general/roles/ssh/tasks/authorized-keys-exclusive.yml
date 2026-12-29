@@ -1,28 +1,33 @@
 ---
 # Unmanaged users retain their existing authorized keys, no need to check lockout conditions.
 # Exclusive files are validated in asserts, and written verbatim, bypassing ansible.posix.authorized_key.
-# Become isolates users' home directories and defines the primary owner and group.
+# Become isolates users' home directories: root would follow a symlinked ~/.ssh.
 
-- name: Ensure the users' .ssh directories exist
-  when: ansible_facts.ssh_authorized_keys_passwd[item] is not none
-  become: true
-  become_user: "{{ item }}"
-  ansible.builtin.file:
-    path: "~{{ item }}/.ssh"
-    state: "directory"
-    owner: "{{ item }}"
-    mode: "0700"
-  loop: "{{ ssh_authorized_keys.keys() }}"
-
-- name: Write SSH authorized_keys files (exclusive, default paths)
-  when: ansible_facts.ssh_authorized_keys_passwd[item.key] is not none
+- name: Manage SSH authorized_keys files (exclusive, default paths)
   become: true
   become_user: "{{ item.key }}"
-  ansible.builtin.copy:
-    content: "# Ansible managed\n{{ item.value | trim }}\n"
-    dest: "~{{ item.key }}/.ssh/authorized_keys"
-    owner: "{{ item.key }}"
-    mode: "0600"
-  loop: "{{ ssh_authorized_keys | dict2items }}"
-  loop_control:
-    label: "{{ item.key }}"
+  when: ansible_facts.ssh_authorized_keys_passwd[item.key] is not none
+  vars:
+    _ssh_authorized_keys_file: "{{ ['~' ~ item.key, ssh_authorized_keys_home_file] | path_join }}"
+  block:
+    - name: Ensure the users' .ssh directories exist
+      ansible.builtin.file:
+        path: "{{ _ssh_authorized_keys_file | dirname }}"
+        state: "directory"
+        owner: "{{ item.key }}"
+        group: "{{ ansible_facts.ssh_authorized_keys_passwd[item.key][2] }}"
+        mode: "0700"
+      loop: "{{ ssh_authorized_keys | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+
+    - name: Write SSH authorized_keys files (exclusive, default paths)
+      ansible.builtin.copy:
+        content: "# Ansible managed\n{{ item.value | trim }}\n"
+        dest: "{{ _ssh_authorized_keys_file }}"
+        owner: "{{ item.key }}"
+        group: "{{ ansible_facts.ssh_authorized_keys_passwd[item.key][2] }}"
+        mode: "0600"
+      loop: "{{ ssh_authorized_keys | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"

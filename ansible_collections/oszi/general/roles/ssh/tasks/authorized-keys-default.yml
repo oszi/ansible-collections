@@ -4,11 +4,12 @@
 # Become isolates users' home directories: root would follow a symlinked ~/.ssh.
 
 - name: Manage SSH authorized_keys files (default paths)
-  when: ansible_facts.ssh_authorized_keys_passwd[item.key] is not none
   become: true
   become_user: "{{ item.key }}"
+  when: ansible_facts.ssh_authorized_keys_passwd[item.key] is not none
   ansible.posix.authorized_key:
     user: "{{ item.key }}"
+    path: "{{ ['~' ~ item.key, ssh_authorized_keys_home_file] | path_join }}"
     key: "{{ item.value }}"
     exclusive: false
     manage_dir: true

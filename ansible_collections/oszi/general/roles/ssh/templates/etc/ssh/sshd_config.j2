@@ -7,9 +7,9 @@ AllowUsers {{ ssh_allow_users | join(' ') }}
 {% if ssh_allow_groups %}
 AllowGroups {{ ssh_allow_groups | join(' ') }}
 {% endif %}
-{% if ssh_authorized_keys_enabled and ssh_authorized_keys_immutable %}
-AuthorizedKeysFile {{ [ssh_authorized_keys_d_path, '%u'] | path_join }}
-{% endif %}
+AuthorizedKeysFile {{ [ssh_authorized_keys_d_path, '%u'] | path_join
+    if ssh_authorized_keys_enabled and ssh_authorized_keys_immutable
+    else ssh_authorized_keys_home_file }}
 {% for item in ssh_host_key_specs %}
 HostKey {{ item.path }}
 {% endfor %}
