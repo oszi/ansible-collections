@@ -14,7 +14,6 @@ molecule_ssh_static_kex:
 molecule_ssh_classical_kex:
   - ecdh-sha2-nistp384
   - ecdh-sha2-nistp521
-  - diffie-hellman-group16-sha512
 
 molecule_ssh_optional_pubkeys:
   - ssh-mldsa87-p384-cert

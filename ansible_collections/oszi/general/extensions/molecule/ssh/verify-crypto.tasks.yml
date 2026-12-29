@@ -8,7 +8,7 @@
     _ssh_pubkeys: "{{ _ssh_config.pubkeyacceptedalgorithms.split(',') }}"
     _ssh_ca: "{{ _ssh_config.casignaturealgorithms.split(',') }}"
     _ssh_hostkeys: "{{ _ssh_config.hostkeyalgorithms.split(',') }}"
-    _ssh_classical_kex: [ecdh-sha2-nistp384, ecdh-sha2-nistp521, diffie-hellman-group16-sha512]
+    _ssh_classical_kex: [ecdh-sha2-nistp384, ecdh-sha2-nistp521]
     _ssh_pq_kex: "{{ ssh_harden_crypto_post_quantum_kex | default(false) }}"
   ansible.builtin.assert:
     that:
@@ -17,8 +17,7 @@
       - "_ssh_config.requiredrsasize == '3072'"
       - "_ssh_config.rekeylimit == '1073741824 3600'"
       - "(_ssh_kex + _ssh_pubkeys + _ssh_ca + _ssh_hostkeys) | select('search', 'nistp256') is not truthy"
-      - "_ssh_kex | reject('match', '^(mlkem|sntrup|ecdh-sha2-nistp(384|521)$|diffie-hellman-group16-sha512$)')
-        is not truthy"
+      - "_ssh_kex | reject('match', '^(mlkem|sntrup|ecdh-sha2-nistp(384|521)$)') is not truthy"
       - "_ssh_kex[0] is match('^mlkem')"
       - "_ssh_kex | select('match', '^sntrup') is truthy"
       - "(_ssh_kex | intersect(_ssh_classical_kex) | sort) == ([] if _ssh_pq_kex else _ssh_classical_kex | sort)"

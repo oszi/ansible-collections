@@ -27,10 +27,8 @@ ssh_harden_crypto_kex_algos:
   - sntrup761x25519-sha512
   # OpenSSH 9.0 to 9.8
   - sntrup761x25519-sha512@openssh.com
-  # DH group 16 (OpenSSH 7.3+) is the fallback shared with servers hardened without NIST curves, and makes
-  # /etc/ssh/moduli irrelevant; ECDH P-384/P-521 are the ones every modern client knows (OpenSSH 5.7+).
-  - "{{ ['ecdh-sha2-nistp384', 'ecdh-sha2-nistp521', 'diffie-hellman-group16-sha512']
-    if not ssh_harden_crypto_post_quantum_kex else [] }}"
+  # Classical fallback for clients without post-quantum KEX: ECDH P-384/P-521 (OpenSSH 5.7+).
+  - "{{ ['ecdh-sha2-nistp384', 'ecdh-sha2-nistp521'] if not ssh_harden_crypto_post_quantum_kex else [] }}"
 
 # sshd treats PubkeyAcceptedAlgorithms and HostKeyAlgorithms as sets; the order only decides which RSA signature
 # algorithm the client drop-in uses for RSA identities: SHA-512 first, like the OpenSSH default.

@@ -205,7 +205,7 @@ argument_specs:
           - Uses explicit algorithm lists; ML-DSA, FIDO ECDSA P-384 and mlkem1024nistp384-sha384 are included only when
             reported by ssh -Q. Missing or empty facts omit these entries; the remaining algorithms are static;
             required RSA size is 3072
-          - KEX prefers ML-KEM, then SNTRUP, with ECDH P-384/P-521 and DH group 16 fallbacks. Standalone Curve25519
+          - KEX prefers ML-KEM, then SNTRUP, with ECDH P-384/P-521 fallbacks. Finite-field DH, standalone Curve25519
             and P-256 remain excluded, including P-256 hybrids
           - User key algorithms are ML-DSA, FIDO ECDSA P-384, ECDSA P-384/P-521, FIDO Ed25519, Ed25519 and RSA with
             SHA-512 or SHA-256, including certificate variants; sshd treats the list as a set; the order only picks
@@ -228,8 +228,8 @@ argument_specs:
       ssh_harden_crypto_post_quantum_kex:
         description:
           - Whether to offer only post-quantum key exchange in the hardened SSH cryptographic settings; drops the
-            classical ECDH P-384/P-521 and DH group 16 fallbacks from sshd_config and, when O(ssh_client_config_enabled)
-            is true, from the system-wide SSH client drop-in
+            classical ECDH P-384/P-521 fallbacks from sshd_config and, when O(ssh_client_config_enabled) is true,
+            from the system-wide SSH client drop-in
           - Requires O(ssh_harden_crypto); every connecting client, including the Ansible controller, must support
             ML-KEM or SNTRUP hybrids; some clients, such as JSch-based apps, offer no post-quantum key exchange;
             most public services such as GitHub support the hybrids
