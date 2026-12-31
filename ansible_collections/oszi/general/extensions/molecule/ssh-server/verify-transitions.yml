@@ -18,6 +18,8 @@
         - /etc/ssh/ssh_known_hosts
         - /etc/ssh/authorized_keys.d/root
         - /etc/ssh/authorized_keys.d/tester
+        - /etc/ssh/ssh_host_ed25519_key
+        - /etc/ssh/ssh_host_ed25519_key.pub
       register: _ssh_before_rejection
 
     # Normal mode is intentional: moving a write before validation must fail this test.
@@ -77,6 +79,29 @@
         path: /etc/ssh/ssh_host_molecule_key
       register: _ssh_rejected_host_key
       failed_when: _ssh_rejected_host_key.stat.exists
+
+    - name: Reject obsolete host keys that overlap with listed host keys
+      block:
+        - name: Apply obsolete host keys that are listed in ssh_host_keys
+          ansible.builtin.include_role:
+            name: oszi.general.ssh
+          vars:
+            ssh_manage_packages: false
+            ssh_obsolete_host_key_paths:
+              - /etc/ssh//ssh_host_ed25519_key
+              - /etc/ssh/ssh_host_ed25519_key.pub
+            ssh_server_config_extra: "Banner /etc/issue\n"
+
+        - name: Fail if overlapping obsolete host keys were accepted
+          ansible.builtin.fail:
+            msg: The role accepted obsolete host keys that are listed in ssh_host_keys
+      rescue:
+        - name: Assert the obsolete host key check rejected the input
+          ansible.builtin.assert:
+            that:
+              - ansible_failed_task.name == 'Assert that obsolete SSH host keys are valid and do not overlap ssh_host_keys'
+              - '"host key path ''/etc/ssh/ssh_host_ed25519_key.pub'' ends with .pub" in ansible_failed_result.msg'
+              - "ansible_failed_result.msg.endswith('overlapping ssh_host_keys: /etc/ssh/ssh_host_ed25519_key')"
 
     - name: Read configuration after rejected input
       ansible.builtin.stat:

@@ -41,6 +41,7 @@ _rsa_key_bits: "{{ ssh_authorized_keys.alice | oszi.utils.ssh_authorized_keys_pa
   | rejectattr('error') | selectattr('type', 'equalto', 'ssh-rsa') | map(attribute='bits') }}"
 _malformed_lines: "{{ ssh_authorized_keys.alice | oszi.utils.ssh_authorized_keys_parse
   | selectattr('error') | map(attribute='line') }}"
+_host_key_norm_path: "{{ ('/etc/ssh/./host_key' | oszi.utils.ssh_host_key_path).path }}"
 ```
 
 ## Lookup examples

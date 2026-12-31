@@ -150,6 +150,19 @@
             == ssh_host_key_specs | length"
         fail_msg: "ssh_host_keys: {{ _ssh_host_key_errors | join('; ') or 'duplicate paths' }}"
 
+    - name: Assert that obsolete SSH host keys are valid and do not overlap ssh_host_keys
+      vars:
+        _ssh_obsolete_host_key_errors: "{{ ssh_obsolete_host_key_specs | map(attribute='error') | select }}"
+        _ssh_overlapping_host_keys: "{{ ssh_obsolete_host_key_specs | map(attribute='path')
+          | select('in', ssh_host_key_specs | map(attribute='path')) }}"
+      ansible.builtin.assert:
+        that:
+          - _ssh_obsolete_host_key_errors is not truthy
+          - _ssh_overlapping_host_keys is not truthy
+        fail_msg: >-
+          ssh_obsolete_host_key_paths: {{ _ssh_obsolete_host_key_errors | join('; ') or 'none' }};
+          overlapping ssh_host_keys: {{ _ssh_overlapping_host_keys | join(', ') or 'none' }}
+
     # An allowed algorithm still needs a configured key for sshd to offer it.
     - name: Assert that SSH host keys are present for hardened crypto
       when: ssh_harden_crypto
@@ -178,8 +191,8 @@
           RSA host keys below ssh_harden_crypto_required_rsa_size ({{ ssh_harden_crypto_required_rsa_size }} bits):
           {{ _ssh_small_rsa_host_keys | join(', ') or 'none' }}
 
-# The global known hosts file is written verbatim and ssh silently skips lines it cannot parse,
-# so malformed entries would only surface as host key prompts or failed connections; blank lines and comments are allowed.
+# The global known hosts file is written verbatim and ssh silently skips lines it cannot parse, so malformed entries
+# would only surface as host key prompts or failed connections; blank lines and comments are allowed.
 - name: Assert that the global known hosts are well-formed
   when: ssh_client_config_enabled and ssh_global_known_hosts is truthy
   vars:

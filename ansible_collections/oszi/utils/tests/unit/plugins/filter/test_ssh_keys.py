@@ -7,6 +7,7 @@ from ansible.errors import AnsibleError
 from ansible_collections.oszi.utils.plugins.filter.ssh_keys import (
     ssh_algorithm_key_type,
     ssh_authorized_keys_parse,
+    ssh_host_key_path,
     ssh_host_key_spec,
     ssh_known_hosts_parse,
     ssh_public_key_parse,
@@ -313,9 +314,43 @@ def test_ssh_host_key_spec_bits_string():
         ("/etc/ssh/k/", "/etc/ssh/k"),
     ],
 )
-def test_ssh_host_key_spec_path_normalized(path, norm_path):
+def test_ssh_host_key_path_normalized(path, norm_path):
+    assert ssh_host_key_path(path) == {"path": norm_path, "error": None}
     spec = ssh_host_key_spec({"path": path, "type": "ed25519"}, KEY_TYPES)
     assert spec["error"] is None and spec["path"] == norm_path
+
+
+@pytest.mark.parametrize("path", ["/etc/ssh/host", "/etc/ssh/host key", '/etc/ssh/"host"', "/etc/ssh/host\\key"])
+def test_ssh_host_key_path_literal(path):
+    assert ssh_host_key_path(path) == {"path": path, "error": None}
+
+
+@pytest.mark.parametrize(
+    "path, error",
+    [
+        ("", "is not absolute"),
+        ("host_key", "is not absolute"),
+        ("~/host_key", "is not absolute"),
+        ("/etc/ssh/host_key.pub", "ends with .pub"),
+        ("/etc/ssh/host_key.pub/.", "ends with .pub"),
+        ("/etc/ssh/host_key*", "contains glob characters or dollar signs"),
+        ("/etc/ssh/host_key?", "contains glob characters or dollar signs"),
+        ("/etc/ssh/host_key[1]", "contains glob characters or dollar signs"),
+        ("/etc/ssh/host_key[", "contains glob characters or dollar signs"),
+        ("/etc/ssh/host_key]", "contains glob characters or dollar signs"),
+        ("/etc/ssh/keys*/host_key", "contains glob characters or dollar signs"),
+        ("/etc/ssh/$HOST_KEY", "contains glob characters or dollar signs"),
+        ("/etc/ssh/${HOST_KEY}", "contains glob characters or dollar signs"),
+        ("/etc/$KEY_DIR/host_key", "contains glob characters or dollar signs"),
+        ("/etc/ssh/host_key$", "contains glob characters or dollar signs"),
+    ],
+)
+def test_ssh_host_key_path_errors(path, error):
+    result = ssh_host_key_path(path)
+    assert result["error"] == f"host key path '{path}' {error}"
+    spec = ssh_host_key_spec({"path": path, "type": "ed25519"}, KEY_TYPES)
+    assert spec["path"] == result["path"] and spec["error"] == result["error"]
+    assert spec["keygen_argv"] == []
 
 
 def test_ssh_host_key_spec_pub_normalized():
@@ -348,7 +383,7 @@ def test_ssh_host_key_spec_pub_normalized():
         ({"type": "ssh-ed25519"}, KEY_TYPES, "type not supported by ssh"),
         ({"type": "ed25519", "path": "ssh_host_ed25519_key"}, KEY_TYPES, "'ssh_host_ed25519_key' is not absolute"),
         ({"type": "ed25519", "path": ""}, KEY_TYPES, "is not absolute"),
-        ({"type": "ed25519", "path": "/etc/ssh/host key"}, KEY_TYPES, "contains whitespace, quotes, backslashes"),
+        ({"type": "ed25519", "path": "/etc/ssh/host key"}, KEY_TYPES, "contains whitespace, quotes or backslashes"),
         ({"type": "ed25519", "path": "/etc/ssh/host\tkey"}, KEY_TYPES, "contains whitespace"),
         ({"type": "ed25519", "path": "/etc/ssh/host\nkey"}, KEY_TYPES, "contains whitespace"),
         ({"type": "ed25519", "path": '/etc/ssh/"host"'}, KEY_TYPES, "contains whitespace, quotes"),
@@ -389,7 +424,8 @@ def test_ssh_host_key_spec_value_errors(host_key, key_types):
 
 
 @pytest.mark.parametrize(
-    "parse", [ssh_public_key_parse, ssh_authorized_keys_parse, ssh_known_hosts_parse, ssh_algorithm_key_type]
+    "parse",
+    [ssh_public_key_parse, ssh_authorized_keys_parse, ssh_known_hosts_parse, ssh_algorithm_key_type, ssh_host_key_path],
 )
 @pytest.mark.parametrize("value", [None, 1, ["ssh-ed25519"]])
 def test_value_errors(parse, value):
@@ -408,6 +444,14 @@ def test_template_public_key(template):
     assert template(expression, output=f"{RSA3072} root@host\n", attribute="type") == "ssh-rsa"
     assert template(expression, output=f"{RSA3072} root@host\n", attribute="bits") == 3072
     assert template(expression, output="", attribute="error") == "missing key type"
+
+
+def test_template_host_key_path(template):
+    expression = "{{ paths | map('oszi.utils.ssh_host_key_path') | list }}"
+    assert template(expression, paths=["//etc/ssh/./host_key", "/etc/ssh/host_key.pub/."]) == [
+        {"path": "/etc/ssh/host_key", "error": None},
+        {"path": "/etc/ssh/host_key.pub", "error": "host key path '/etc/ssh/host_key.pub/.' ends with .pub"},
+    ]
 
 
 def test_template_host_key_spec(template):

@@ -210,8 +210,16 @@ provisioner:
         molecule_prepare_packages:
           - openssh-client
           - iproute2
-        # The package scripts generate the distribution keys at install, before the managed sshd_config exists.
-        molecule_verify_paths_distribution: []
+        # The package scripts generate the distribution keys at install, before the managed sshd_config exists;
+        # the obsolete ECDSA P-256 key is removed, the unlisted RSA key stays.
+        molecule_verify_paths_distribution:
+          - path: /etc/ssh/ssh_host_ecdsa_key
+            state: absent
+          - path: /etc/ssh/ssh_host_ecdsa_key.pub
+            state: absent
+          - path: /etc/ssh/ssh_host_rsa_key
+            mode: "0600"
+            owner: root
         molecule_verify_units:
           - name: ssh.service
             active: active

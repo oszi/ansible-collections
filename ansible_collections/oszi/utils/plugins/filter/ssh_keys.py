@@ -50,8 +50,10 @@ KNOWN_HOSTS_MARKERS = ("@cert-authority", "@revoked")
 # Hashed host names are "|1|" followed by the base64 salt and hash of 20 bytes each.
 HASHED_HOST_RE = re.compile(r"\|1\|[A-Za-z0-9+/]{27}=\|[A-Za-z0-9+/]{27}=")
 
-# sshd_config takes blanks, quotes and backslashes as syntax; command's creates expands glob patterns.
-HOST_KEY_PATH_UNSAFE_RE = re.compile(r"[\s\"'\\*?\[\]]")
+# command expands environment variables in arguments and paths; creates and removes also expand glob patterns.
+HOST_KEY_PATH_EXPANSION_RE = re.compile(r"[$*?\[\]]")
+# sshd_config takes blanks, quotes and backslashes as syntax.
+HOST_KEY_PATH_UNSAFE_RE = re.compile(r"[\s\"'\\]")
 
 # Host key types are ssh-keygen types; other types than these are "ssh-<type>" public key types.
 HOST_KEY_CLASSICAL_TYPES = {"ed25519": "ssh-ed25519", "rsa": "ssh-rsa", "ecdsa": "ecdsa-sha2-nistp{bits}"}
@@ -202,6 +204,23 @@ def ssh_algorithm_key_type(algorithm: str) -> str:
     return re.sub(r"^rsa-sha2-(?:256|512)(?=$|-cert-v01@openssh\.com$)", "ssh-rsa", key_type)
 
 
+def ssh_host_key_path(path: str) -> Dict[str, Optional[str]]:
+    if not isinstance(path, str):
+        raise ValueError("ssh_host_key_path: 'path' is not a string")
+
+    # Lexically normalized, so duplicates are found; normpath keeps a leading "//", which is "/" on Linux.
+    norm_path = "/" + normpath(path).lstrip("/") if isabs(path) else path
+    error = None
+    if not isabs(path):
+        error = f"host key path '{path}' is not absolute"
+    elif HOST_KEY_PATH_EXPANSION_RE.search(norm_path):
+        error = f"host key path '{path}' contains glob characters or dollar signs"
+    elif norm_path.endswith(".pub"):
+        # Generation and removal append .pub to the private key path.
+        error = f"host key path '{path}' ends with .pub"
+    return {"path": norm_path, "error": error}
+
+
 def _host_key_bits(bits: Any) -> Any:
     # Role argument validation checks but does not convert the value, so digit strings arrive as strings.
     return int(bits) if isinstance(bits, str) and re.fullmatch(r"[0-9]+", bits) else bits
@@ -224,26 +243,20 @@ def ssh_host_key_spec(key: Dict[str, Any], key_types: List[str]) -> Dict[str, An
         raise ValueError("ssh_host_key_spec: 'key_types' is not a list of strings")
 
     path, keygen_type, bits = key["path"], key["type"], _host_key_bits(key.get("bits"))
-    # Lexically normalized, so duplicates are found; normpath keeps a leading "//", which is "/" on Linux.
-    norm_path = "/" + normpath(path).lstrip("/") if isabs(path) else path
     spec: Dict[str, Any] = {
-        "path": norm_path,
+        **ssh_host_key_path(path),
         "type": None,
         "bits": None,
         "key_type": None,
         "keygen_argv": [],
-        "error": None,
     }
+    if spec["error"]:
+        return spec
 
     # Other types, such as ML-DSA, are known only when ssh supports them.
     key_type = HOST_KEY_CLASSICAL_TYPES.get(keygen_type, f"ssh-{keygen_type}")
-    if not isabs(path):
-        spec["error"] = f"host key path '{path}' is not absolute"
-    elif HOST_KEY_PATH_UNSAFE_RE.search(norm_path):
-        spec["error"] = f"host key path '{path}' contains whitespace, quotes, backslashes or glob characters"
-    elif norm_path.endswith(".pub"):
-        # ssh-keygen writes the public key to the path with .pub appended, possibly another listed key.
-        spec["error"] = f"host key path '{path}' ends with .pub"
+    if HOST_KEY_PATH_UNSAFE_RE.search(spec["path"]):
+        spec["error"] = f"host key path '{path}' contains whitespace, quotes or backslashes"
     elif keygen_type not in HOST_KEY_CLASSICAL_TYPES and key_type not in key_types:
         spec["error"] = f"host key '{path}' has a type not supported by ssh: {keygen_type}"
     elif not _host_key_bits_valid(keygen_type, bits):
@@ -269,5 +282,6 @@ class FilterModule:
             "ssh_authorized_keys_parse": ssh_authorized_keys_parse,
             "ssh_known_hosts_parse": ssh_known_hosts_parse,
             "ssh_algorithm_key_type": ssh_algorithm_key_type,
+            "ssh_host_key_path": ssh_host_key_path,
             "ssh_host_key_spec": ssh_host_key_spec,
         }

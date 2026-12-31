@@ -39,6 +39,14 @@
   failed_when: "_ssh_sshd_service_result.failed
     and not (ssh_server_disabled and _ssh_sshd_service_result.msg.startswith('Could not find '))"
 
+# unlink refuses directories; file state=absent would remove them recursively even with recurse=false.
+- name: Ensure obsolete SSH host keys are absent
+  when: not ssh_server_disabled and ssh_server_config_overridable and ssh_host_keys is truthy
+  ansible.builtin.command:
+    argv: [unlink, --, "{{ item }}"]
+    removes: "{{ item }}"
+  loop: "{{ ssh_obsolete_host_key_specs | map(attribute='path') | product(['', '.pub']) | map('join') | list }}"
+
 # Become isolates users' home directories: root would follow a symlinked ~/.ssh.
 - name: Ensure obsolete home-dir relative authorized_keys files are absent
   become: true

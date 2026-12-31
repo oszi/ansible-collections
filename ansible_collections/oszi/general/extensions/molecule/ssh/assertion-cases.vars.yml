@@ -144,7 +144,7 @@ molecule_ssh_assertion_cases:
         - {path: /etc/ssh/ssh host key, type: ed25519}
     that:
       - ansible_failed_task.name == 'Assert that SSH host keys are valid'
-      - "'contains whitespace, quotes, backslashes or glob characters' in ansible_failed_result.msg"
+      - "'contains whitespace, quotes or backslashes' in ansible_failed_result.msg"
   - name: the host key assertion to fail with glob characters in the path
     vars:
       ssh_server_disabled: false
@@ -153,6 +153,39 @@ molecule_ssh_assertion_cases:
     that:
       - ansible_failed_task.name == 'Assert that SSH host keys are valid'
       - "'glob characters' in ansible_failed_result.msg"
+  - name: the host key assertion to fail with a dollar sign in the path
+    vars:
+      ssh_server_disabled: false
+      ssh_host_keys:
+        - {path: '/etc/ssh/$HOST_KEY', type: ed25519}
+    that:
+      - ansible_failed_task.name == 'Assert that SSH host keys are valid'
+      - "'dollar signs' in ansible_failed_result.msg"
+  - name: the obsolete host key assertion to fail with glob characters or dollar signs in the paths
+    vars:
+      ssh_server_disabled: false
+      ssh_obsolete_host_key_paths:
+        - /etc/ssh/obsolete_key*
+        - /etc/ssh/obsolete_key?
+        - /etc/ssh/obsolete_key[
+        - /etc/ssh/obsolete_key]
+        - /etc/ssh/$OBSOLETE_KEY
+    that:
+      - ansible_failed_task.name == 'Assert that obsolete SSH host keys are valid and do not overlap ssh_host_keys'
+      - "'glob characters' in ansible_failed_result.msg"
+      - "'/etc/ssh/obsolete_key*' in ansible_failed_result.msg"
+      - "'/etc/ssh/obsolete_key?' in ansible_failed_result.msg"
+      - "'/etc/ssh/obsolete_key[' in ansible_failed_result.msg"
+      - "'/etc/ssh/obsolete_key]' in ansible_failed_result.msg"
+      - "'/etc/ssh/$OBSOLETE_KEY' in ansible_failed_result.msg"
+  - name: the obsolete host key assertion to fail with a public key path after normalization
+    vars:
+      ssh_server_disabled: false
+      ssh_obsolete_host_key_paths:
+        - /etc/ssh/obsolete_key.pub/.
+    that:
+      - ansible_failed_task.name == 'Assert that obsolete SSH host keys are valid and do not overlap ssh_host_keys'
+      - "'ends with .pub' in ansible_failed_result.msg"
   - name: the host key type assertion to fail with a P-256 host key under hardened crypto
     vars:
       ssh_server_disabled: false

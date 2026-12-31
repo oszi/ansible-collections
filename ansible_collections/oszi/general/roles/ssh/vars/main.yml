@@ -111,3 +111,6 @@ ssh_authorized_keys_home_file: ".ssh/authorized_keys"
 # see the oszi.utils ssh_host_key_spec filter. Undefined during early argument validation.
 ssh_host_key_specs: "{{ ssh_host_keys | map('oszi.utils.ssh_host_key_spec',
   ansible_facts.ssh_algorithms['key-plain']) | list }}"
+
+# Normalized obsolete private key paths and validation errors, shared by assertions and removal.
+ssh_obsolete_host_key_specs: "{{ ssh_obsolete_host_key_paths | map('oszi.utils.ssh_host_key_path') | list }}"
